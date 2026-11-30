@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireSession, backendGet } from '@/lib/auth';
-import { assignedQueues } from '@/lib/host';
+import { assignedQueues, canConfigureFloor } from '@/lib/host';
 import { parseFloor, type FloorSnapshot } from '@/lib/floor';
 import { FloorBoard } from '@/components/floor-board';
 import { SignOut } from '@/components/sign-out';
@@ -9,7 +9,7 @@ import { SignOut } from '@/components/sign-out';
 export default async function FloorPage({ searchParams }: { searchParams: Promise<{ queueId?: string | string[] }> }) {
   const session = await requireSession();
   if (session.user.role !== 'HOST') redirect('/');
-  const queues = await assignedQueues();
+  const [queues, configurable] = await Promise.all([assignedQueues(), canConfigureFloor()]);
   const requested = (await searchParams).queueId;
   const queue = requested === undefined ? queues[0] : queues.find(q => q.id === requested);
   let initial: FloorSnapshot | null = null;
@@ -32,6 +32,7 @@ export default async function FloorPage({ searchParams }: { searchParams: Promis
     <h1 className="mt-8 text-3xl font-semibold">Restaurant floor</h1>
     <nav aria-label="Host navigation" className="mt-4 flex flex-wrap gap-4">
       <Link href={queue ? `/host/queue?queue=${encodeURIComponent(queue.id)}` : '/host/queue'} prefetch={false} className="min-h-11 py-2 text-wine underline">Queue board</Link>
+      {configurable && <Link href="/host/floor/setup" prefetch={false} className="min-h-11 py-2 text-wine underline">Floor setup</Link>}
       {queues.length > 1 && queues.map(q => <Link key={q.id} href={`/host/floor?queueId=${encodeURIComponent(q.id)}`} prefetch={false} aria-current={q.id === queue?.id ? 'page' : undefined} className="min-h-11 py-2 text-wine underline">{q.name}</Link>)}
     </nav>
     {!queue || denied ? <p role="alert" className="mt-6">{requested ? 'This queue is not available to your account.' : 'No queue is assigned to your account.'}</p> : <>

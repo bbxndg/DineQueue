@@ -34,14 +34,50 @@ function entityList<T>(value: unknown): T[] {
   return value.entries.map(item => entity<T>(item));
 }
 
+// Owned status fields are required by the F-17 contract. Reject an inconsistent
+// response so the refresh coordinator retains its last successful snapshot.
+export function parseTicket(value: unknown): Ticket {
+  const ticket = entity<Ticket>(value);
+  const statuses = ['WAITING', 'CALLED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'];
+  if (!statuses.includes(ticket.status)
+    || typeof ticket.observedAt !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(ticket.observedAt)
+    || !Number.isFinite(Date.parse(ticket.observedAt))) throw new InvalidResponse();
+  const estimate = ticket.estimate;
+  if (!isObject(estimate) || estimate.available !== false || estimate.minutes !== null
+    || estimate.reason !== 'INSUFFICIENT_DATA') throw new InvalidResponse();
+  switch (ticket.positionReason) {
+    case 'READY_ORDER':
+      if (ticket.status !== 'WAITING' || !ticket.isReady || !Number.isSafeInteger(ticket.position)
+        || ticket.position === null || ticket.position < 1) throw new InvalidResponse();
+      break;
+    case 'NOT_READY':
+      if (ticket.status !== 'WAITING' || ticket.isReady || ticket.position !== null) throw new InvalidResponse();
+      break;
+    case 'TABLE_DEPENDENT':
+      if (ticket.status !== 'WAITING' || ticket.position !== null) throw new InvalidResponse();
+      break;
+    case 'NOT_WAITING':
+      if (ticket.status === 'WAITING' || ticket.position !== null) throw new InvalidResponse();
+      break;
+    default: throw new InvalidResponse();
+  }
+  return ticket;
+}
+
+export function parseActiveTickets(value: unknown): Ticket[] {
+  if (!isObject(value) || !Array.isArray(value.entries)) throw new InvalidResponse();
+  return value.entries.map(parseTicket);
+}
+
 export async function readActiveTickets(signal: AbortSignal): Promise<ReadOutcome<Ticket[]>> {
   const result = await getJSON('/api/v1/me/queue-entries/active', signal);
-  return result.kind === 'ok' ? { kind: 'ok', data: entityList<Ticket>(result.data) } : result;
+  return result.kind === 'ok' ? { kind: 'ok', data: parseActiveTickets(result.data) } : result;
 }
 
 export async function readTicket(id: string, signal: AbortSignal): Promise<ReadOutcome<Ticket>> {
   const result = await getJSON(`/api/v1/me/queue-entries/${encodeURIComponent(id)}`, signal);
-  return result.kind === 'ok' ? { kind: 'ok', data: entity<Ticket>(result.data) } : result;
+  return result.kind === 'ok' ? { kind: 'ok', data: parseTicket(result.data) } : result;
 }
 
 export type HostBoardState = { current: HostEntry | null; waiting: HostEntry[] };

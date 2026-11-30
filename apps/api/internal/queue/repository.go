@@ -72,6 +72,9 @@ RETURNING last_number`, queueID, serviceDate).Scan(&next).Error
 }
 
 type entryDetail struct {
+	OperationsMode string
+	Position       int
+	ObservedAt     time.Time
 	ID             string
 	QueueID        string
 	ServiceDate    string
@@ -89,7 +92,13 @@ type entryDetail struct {
 // Explicit read projection: no customer/session/staff identity is loaded.
 const ticketProjection = `SELECT e.id, e.queue_id, e.service_date::text AS service_date,
 e.sequence_number, e.party_size, e.is_ready, e.status, e.joined_at, q.ticket_prefix,
-q.name AS queue_name, r.name AS restaurant_name, r.timezone
+q.name AS queue_name, r.name AS restaurant_name, r.timezone, q.operations_mode,
+statement_timestamp() AS observed_at,
+CASE WHEN e.status='WAITING' AND e.is_ready AND q.operations_mode='MANUAL' THEN
+(SELECT count(*) + 1 FROM queue_entries AS earlier
+ WHERE earlier.queue_id=e.queue_id AND earlier.service_date=e.service_date
+ AND earlier.status='WAITING' AND earlier.is_ready
+ AND (earlier.joined_at,earlier.id)<(e.joined_at,e.id)) ELSE 0 END AS position
 FROM queue_entries AS e JOIN service_queues AS q ON q.id = e.queue_id
 JOIN restaurants AS r ON r.id = q.restaurant_id`
 

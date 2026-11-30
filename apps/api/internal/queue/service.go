@@ -38,7 +38,17 @@ type Entry struct {
 }
 
 // Ticket adds queue context to an owned read without changing the join response.
+type WaitEstimate struct {
+	Available bool   `json:"available"`
+	Minutes   *int   `json:"minutes"`
+	Reason    string `json:"reason"`
+}
+
 type Ticket struct {
+	Position       *int         `json:"position"`
+	PositionReason string       `json:"positionReason"`
+	Estimate       WaitEstimate `json:"estimate"`
+	ObservedAt     time.Time    `json:"observedAt"`
 	Entry
 	QueueName      string `json:"queueName"`
 	RestaurantName string `json:"restaurantName"`
@@ -46,7 +56,22 @@ type Ticket struct {
 }
 
 func ticketFromRow(row entryDetail) Ticket {
+	reason := "NOT_WAITING"
+	var position *int
+	if row.Status == "WAITING" {
+		switch {
+		case row.OperationsMode == "SEATING":
+			reason = "TABLE_DEPENDENT"
+		case !row.IsReady:
+			reason = "NOT_READY"
+		default:
+			reason = "READY_ORDER"
+			position = &row.Position
+		}
+	}
 	return Ticket{
+		Position: position, PositionReason: reason, ObservedAt: row.ObservedAt.UTC(),
+		Estimate: WaitEstimate{Reason: "INSUFFICIENT_DATA"},
 		Entry: Entry{ID: row.ID, QueueID: row.QueueID,
 			TicketCode:  TicketCode(row.TicketPrefix, row.SequenceNumber),
 			ServiceDate: row.ServiceDate, PartySize: row.PartySize,

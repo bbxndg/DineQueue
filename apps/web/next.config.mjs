@@ -19,6 +19,8 @@ const nextConfig = {
       { source: '/api/v1/me/queue-entries/:entryId/cancel', destination: `${backendOrigin}/api/v1/me/queue-entries/:entryId/cancel` },
       { source: '/api/v1/me/queue-entries/:entryId', destination: `${backendOrigin}/api/v1/me/queue-entries/:entryId` },
       { source: '/api/v1/host/queues', destination: `${backendOrigin}/api/v1/host/queues` },
+      { source: '/api/v1/host/queues/:queueId/history', destination: `${backendOrigin}/api/v1/host/queues/:queueId/history` },
+      { source: '/api/v1/host/queues/:queueId/operations-report', destination: `${backendOrigin}/api/v1/host/queues/:queueId/operations-report` },
       { source: '/api/v1/host/queues/:queueId/matching', destination: `${backendOrigin}/api/v1/host/queues/:queueId/matching` },
       { source: '/api/v1/host/queues/:queueId/floor', destination: `${backendOrigin}/api/v1/host/queues/:queueId/floor` },
       { source: '/api/v1/host/queues/:queueId/entries', destination: `${backendOrigin}/api/v1/host/queues/:queueId/entries` },

@@ -36,7 +36,7 @@ Reuse authenticated queue list, Customer join and Host queue/floor routes. Opera
 
 | Method/path | Inputs | Success |
 |---|---|---|
-| GET `/host/queues/{queueId}/history` | from, to, optional zoneId, limit default20 range1–50, cursor | `{items:OperationHistoryItem[],nextCursor,timezone,from,to}` |
+| GET `/host/queues/{queueId}/history` | from, to, optional zoneId, limit default20 range1–50, cursor | `{items:OperationHistoryItem[],nextCursor:string|null,timezone,from,to,excludesUnassigned:boolean}` |
 | GET `/host/queues/{queueId}/operations-report` | from, to, optional zoneId | `{queueId,timezone,from,to,zoneId,generatedAt,counts,metrics,coverage}` |
 
 Both require a current queue grant. from/to are required inclusive YYYY-MM-DD, from<=to, maximum 31 local calendar days. Resolve timezone from the queue's restaurant. Compute `[from local midnight, day-after-to local midnight)` as instants using timezone rules, not a fixed 24-hour assumption. Invalid filters return 400; ungranted queue 403; a well-formed foreign/missing zone returns generic 404 after queue authorization. Reject cursors from another filter set; include normalized filter scope in the validated cursor envelope. History is descending occurrence time + stable event key, with a keyset cursor and limit+1 as for Customer history.
@@ -67,6 +67,22 @@ Duration result is `{meanSeconds:number|null,sampleCount,excludedCount}`; omit i
 Coverage: persist forward-effective table inventory snapshots from the configuration migration and every accepted edit, including restaurant, table identity, zone, in/out-of-service state, effective instant and layout version. A removed/retired resource is preserved as history. For any reporting interval preceding the earliest complete restaurant snapshot, `coverage.complete=false`, utilization=null and reason=HISTORICAL_CONFIGURATION_UNAVAILABLE. Do not backdate snapshots to pretend the denominator is known. For complete coverage, sum time when each table was in service and in the selected zone. A queue-specific utilization report returns null reason=SHARED_FLOOR_DENOMINATOR_UNDEFINED while floor tables are shared by multiple queues; occupiedTableSeconds remains queue-scoped. A later restaurant report would need a separately reviewed cross-queue grant.
 
 Reconciliation fixture: two called tickets wait 120/240 seconds and one cancelled uncalled ticket produce wait mean180, sampleCount2, excludedCount1. One ten-person assignment across T4/T5 occupied for600 seconds gives seatedGroups1, occupiedTableSeconds1200. If the only two in-service tables are both covered for1200 seconds, denominator2400 and utilization50%; missing configuration history produces null. A group closed at10:00 and cleaned at10:10 with cleaning starting10:06 yields turnover600 seconds and cleaning240 seconds.
+
+### Feat 4 implementation details — 30 November 2026
+
+The working implementation uses a read-only REPEATABLE READ transaction for authorization, timezone/zone resolution and report reads. History cursor version 1 binds queue/from/to/zone and the last `(occurredAt,eventKey)`; a cursor is only a position and never grants access. `limit` accepts canonical integers 1–50. Unknown/duplicate query keys and report-only pagination parameters are rejected. Responses are private `no-store` reads and never run hold expiry or other lifecycle writes.
+
+Report calculations now execute in PostgreSQL and return one fixed-size JSON totals row. Ticket counts and waiting/unassigned totals remain separate from assignment milestones; membership contributes only a per-assignment occupancy multiplier. Duration aggregates retain their defined samples/exclusions. Inventory spans and the in-service denominator are also aggregated in the same read-only transaction; Go no longer loads matching ticket, assignment or inventory lists to calculate a report.
+
+The client validates rate arithmetic (`value = numerator / denominator`) and non-null utilization (`occupied / inService`) with relative tolerance `1e-9`. An inconsistent response enters the existing stale/error path. History uses a persistent polite status region to announce successful initial/additional loads and the end of history. Load more retains its DOM control and keyboard focus when exhausted, using `aria-disabled` with a guarded click handler to prevent further requests.
+
+Migration `0008_operations_reporting.sql` adds complete forward-effective inventory snapshots and reporting indexes. It captures only the inventory observed when the migration runs. Guarded CLI floor provisioning records a snapshot in the same floor-locked transaction when it actually creates inventory; an unchanged rerun creates none. Future web floor edits must call the same snapshot helper in their configuration transaction. Reporting reads the latest snapshot at/before the requested start and changes within the interval. There is no historical backfill or new configuration permission implied by this feature.
+
+Duration exclusions count missing/invalid pairs in the selected cohort: uncalled service-date tickets for wait; held-in-range groups not seated for hold-to-seat; seated-in-range groups not closed for dining; started cleaning or checked-out groups not yet cleaned for cleaning/turnover. Completed samples belong to the respective end-milestone interval. Occupancy ends at the earlier of checkout, report generation and requested interval end. Shared-floor utilization is conservatively unavailable when multiple queues belong to the restaurant, including inactive queues; queue-specific occupied time is still returned.
+
+History table codes resolve retained table identities from current inventory; codes have no edit route in this increment. The later configuration feature must preserve historical labels when introducing renames. Read-only history excludes legacy tickets with events, preventing a synthetic outcome from duplicating recorded events. The UI presents an explicit zone-exclusion notice and report exclusion count.
+
+Implementation and actual checks are recorded in [Feat 4 results](../testing/sprint3-operations-results.md); teammate review and release are separate from local execution.
 
 ## 4. Public display
 

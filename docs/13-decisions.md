@@ -299,3 +299,11 @@ Report ticket outcomes by stored service date; event history and assignment mile
 F-12 stays in the proposed scope with explicit disabled-by-default queue slug settings. Public responses allow only ticket code/status; enablement requires configuration plus queue grants and CSRF. #55 review and #56 progress target 28–29 November; floor/report first slices target 30 November, with bounded completion during the 1–11 December examination period and final delivery 13 December. Both issue assignees jointly own the plan until the team records individual authors/reviewers. No reviewer approval or work allocation is fabricated.
 
 The [contracts](features/sprint3-contracts.md), [interfaces/data](features/sprint3-ui-api-data.md), [STS](testing/sprint3-sts.md) and [remaining-work plan](testing/sprint3-traceability.md) contain the proposed details. Record actual review PR, reviewed SHA, reviewer, date and accepted/revised policy before freezing these decisions.
+
+## DEC-045 — Feat 4 reporting implementation and coverage boundaries
+
+30 November 2026, **implemented in the working tree; teammate review and release pending**. Elaborates DEC-043 without changing S1/S2 transitions.
+
+Queue-granted history/report services use one read-only REPEATABLE READ transaction. Versioned filter-bound cursors preserve keyset order, including equal event instants. No read performs lifecycle cleanup. Additive migration 0008 captures complete inventory at its actual effective instant; guarded CLI floor provisioning appends a snapshot under the existing floor lock. Future floor edits must reuse the helper atomically. Missing historical coverage and shared-floor denominators remain explicitly unavailable rather than reconstructed. Multiple registered queues conservatively count as a shared floor, including inactive queues.
+
+Mean exclusions and endpoint cohorts are specified in [interfaces](features/sprint3-ui-api-data.md#feat-4-implementation-details--30-november-2026). History currently resolves retained table codes; future renames require historical-label preservation before that editor is released. Local checks and the Issue-creation integration permission failure are recorded in [results](testing/sprint3-operations-results.md). No teammate approval is asserted here.

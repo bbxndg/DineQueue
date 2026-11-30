@@ -26,6 +26,9 @@ export default async function FloorPage({ searchParams }: { searchParams: Promis
   }
   return <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 sm:px-6">
     <header className="flex items-center justify-between gap-4 border-b border-wine/20 pb-6"><p className="text-xl font-semibold text-wine">DineQueue · Host</p><SignOut csrfToken={session.csrfToken} /></header>
+      {queue && <div>        <Link href={`/host/history?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="mr-4 inline-block min-h-11 py-2 text-wine underline">Operations history</Link>
+        <Link href={`/host/analytics?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="mr-4 inline-block min-h-11 py-2 text-wine underline">Operations analytics</Link>
+</div>}
     <h1 className="mt-8 text-3xl font-semibold">Restaurant floor</h1>
     <nav aria-label="Host navigation" className="mt-4 flex flex-wrap gap-4">
       <Link href={queue ? `/host/queue?queue=${encodeURIComponent(queue.id)}` : '/host/queue'} prefetch={false} className="min-h-11 py-2 text-wine underline">Queue board</Link>

@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"dinequeue.local/api/internal/platform/postgres"
 	"github.com/google/uuid"
@@ -100,6 +101,8 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 		}
 		before[table] = data
 	}
+	var migrationStart time.Time
+	database.Raw("SELECT clock_timestamp()").Scan(&migrationStart)
 	if err := Migrate(ctx, database); err != nil {
 		t.Fatal(err)
 	}
@@ -126,8 +129,18 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 	}
 	var versions int64
 	database.Table("schema_migrations").Count(&versions)
-	if versions != 7 {
+	if versions != 8 {
 		t.Fatalf("versions %d", versions)
+	}
+	var snapshots int64
+	database.Table("floor_configuration_snapshots").Count(&snapshots)
+	if snapshots != 1 {
+		t.Fatalf("snapshot rerun duplicated or omitted restaurant: %d", snapshots)
+	}
+	var effective time.Time
+	database.Raw("SELECT effective_at FROM floor_configuration_snapshots").Scan(&effective)
+	if effective.Before(migrationStart) {
+		t.Fatal("inventory coverage was backdated")
 	}
 	var terminalFields int64
 	if err := database.Raw("SELECT count(*) FROM queue_entries WHERE cancelled_at IS NOT NULL OR cancelled_by IS NOT NULL OR no_show_at IS NOT NULL OR no_show_by IS NOT NULL OR no_show_reason IS NOT NULL").Scan(&terminalFields).Error; err != nil {

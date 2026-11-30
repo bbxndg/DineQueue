@@ -267,7 +267,7 @@ Queue-scoped Host routes replace the earlier proposed restaurant-only floor and 
 
 ### Proposed S3 extensions
 
-The earlier restaurant-wide analytics/private-UUID public route sketch is superseded for the proposed S3 implementation by [DQ-S3-1.0 UI/API/data](features/sprint3-ui-api-data.md). It specifies queue-granted staff history/reports, owner-scoped Customer history, public slug-only display, configuration-granted floor setup and separate activation. No S3 endpoint is claimed implemented. New grants/display settings/configuration audit require explicit migrations; Customer history/status use existing ticket data.
+The earlier restaurant-wide analytics/private-UUID public route sketch is superseded for the proposed S3 implementation by [DQ-S3-1.0 UI/API/data](features/sprint3-ui-api-data.md). It specifies queue-granted staff history/reports, owner-scoped Customer history, public slug-only display, configuration-granted floor setup and separate activation. This paragraph records the pre-implementation design checkpoint. Current Feat 4 staff reads are documented in [operations results](testing/sprint3-operations-results.md): GET `/host/queues/{queueId}/history` and `/host/queues/{queueId}/operations-report`, private queue-granted reads. Inventory coverage adds explicit migration 0008. New grants/display settings remain separate work; Customer history/status retain their separately recorded implementation evidence.
 
 ## 4. Seed and validation plan
 

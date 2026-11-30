@@ -115,3 +115,7 @@ Read [the versioned contract](features/sprint2-restaurant-operations-contracts.m
 ## Sprint 3 current review matrix (#55)
 
 [The S3 matrix](testing/sprint3-traceability.md) covers F-10..F-13/F-17..F-19, owner-only Customer history as an explicit F-11/F-03 extension, relevant FR/BR/NFR, S3-AC-01–10, planned test cases, existing foundations, exact remaining work, owners and dates. No new S3 PASS or accepted state is established. FR-033-S3-v1 proposes configuration-granted HOST instead of Manager; DEC-042 requires review. NFR-013 maps to public privacy; FR-032/BR-014 govern report calculations. Preserve all earlier IDs/evidence with the documented crosswalk.
+
+## Sprint 3 Feat 4 — local operations reporting
+
+FR-018/032, BR-014 and NFR-003/006/007/009 map to F-11 staff/F-18, expanded S3-AC-07 and R01–R07. Implemented source, actual local tests and remaining review/release gates are in [operations results](testing/sprint3-operations-results.md). This expands the legacy S3-AC-002/S3-T-003,004 mapping above without relabelling old IDs or claiming deployed acceptance.

@@ -129,7 +129,7 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 	}
 	var versions int64
 	database.Table("schema_migrations").Count(&versions)
-	if versions != 9 {
+	if versions != 10 {
 		t.Fatalf("versions %d", versions)
 	}
 	// F-19 (0009): no configuration grant or audit row is created for anyone.

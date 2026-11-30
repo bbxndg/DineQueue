@@ -13,6 +13,8 @@ import (
 func (h *HTTP) registerHost(router fiber.Router) {
 	group := router.Group("/api/v1/host/queues", deadline, h.auth.Authenticate, h.auth.RequireRole("HOST"))
 	group.Get("/", h.hostQueues)
+	group.Get("/:queueId/history", h.auth.RequireQueue("queueId"), h.operationsHistory)
+	group.Get("/:queueId/operations-report", h.auth.RequireQueue("queueId"), h.operationsReport)
 	group.Get("/:queueId/matching", h.auth.RequireQueue("queueId"), h.matching)
 	group.Get("/:queueId/floor", h.auth.RequireQueue("queueId"), h.floor)
 	group.Get("/:queueId/entries", h.auth.RequireQueue("queueId"), h.waitingEntries)

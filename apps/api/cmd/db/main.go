@@ -6,6 +6,7 @@ import (
 	"flag"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	schema "dinequeue.local/api/db"
@@ -27,10 +28,13 @@ func run() error {
 	}
 	flags := flag.NewFlagSet(os.Args[1], flag.ContinueOnError)
 	queueID := flags.String("queue-id", "", "queue UUID")
-	restaurantID := flags.String("restaurant-id", "", "restaurant UUID")
-	queueName := flags.String("name", "", "queue name")
-	prefix := flags.String("prefix", "", "distinct queue prefix")
-	hostID := flags.String("host-id", "", "explicit Host UUID to grant")
+	var restaurantID, queueName, prefix, hostID string
+	if os.Args[1] == "provision-queue" {
+		flags.StringVar(&restaurantID, "restaurant-id", "", "restaurant UUID")
+		flags.StringVar(&queueName, "name", "", "queue name")
+		flags.StringVar(&prefix, "prefix", "", "distinct queue prefix")
+		flags.StringVar(&hostID, "host-id", "", "explicit Host UUID to grant")
+	}
 	confirmedDatabase := flags.String("confirm-database", "", "exact synthetic database name")
 	confirmProduction := flags.Bool("i-understand-production", false, "required for enable-seating/provision-queue when APP_ENV=production")
 	if os.Args[1] == "provision-floor" || os.Args[1] == "enable-seating" || os.Args[1] == "provision-queue" {
@@ -45,6 +49,15 @@ func run() error {
 		}
 	} else if len(os.Args) != 2 {
 		return errors.New("unexpected database command arguments")
+	}
+	if os.Args[1] == "provision-queue" {
+		for _, required := range []struct{ name, value string }{
+			{"restaurant-id", restaurantID}, {"name", queueName}, {"prefix", prefix}, {"host-id", hostID},
+		} {
+			if strings.TrimSpace(required.value) == "" {
+				return errors.New("--" + required.name + " is required")
+			}
+		}
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -67,7 +80,7 @@ func run() error {
 	if os.Args[1] == "migrate" {
 		err = schema.Migrate(ctx, database)
 	} else if os.Args[1] == "provision-queue" {
-		err = queue.ProvisionQueue(ctx, database, queue.QueueProvisionOptions{QueueID: *queueID, RestaurantID: *restaurantID, Name: *queueName, Prefix: *prefix, HostID: *hostID, Database: *confirmedDatabase, Environment: cfg.Environment, ConfirmProduction: *confirmProduction})
+		err = queue.ProvisionQueue(ctx, database, queue.QueueProvisionOptions{QueueID: *queueID, RestaurantID: restaurantID, Name: queueName, Prefix: prefix, HostID: hostID, Database: *confirmedDatabase, Environment: cfg.Environment, ConfirmProduction: *confirmProduction})
 	} else if os.Args[1] == "provision-floor" {
 		err = queue.ProvisionFloor(ctx, database, *queueID, *confirmedDatabase)
 	} else if os.Args[1] == "enable-seating" {

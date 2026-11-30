@@ -1,6 +1,7 @@
 import 'server-only';
 import { notFound, redirect } from 'next/navigation';
 import { backendGet } from '@/lib/auth';
+import { parseActiveTickets, parseTicket } from '@/lib/live-reads';
 import type { Ticket } from '@/lib/ticket-types';
 
 export type { Ticket };
@@ -15,13 +16,12 @@ async function ticketGet(path: string) {
 
 export async function activeTickets(): Promise<Ticket[]> {
   const response = await ticketGet('/api/v1/me/queue-entries/active');
-  const body: { entries: Ticket[] } = await response.json();
-  return body.entries;
+  return parseActiveTickets(await response.json());
 }
 
 export async function ticketDetail(id: string): Promise<Ticket> {
   // Keep an arbitrary URL segment out of the backend request path.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
   const response = await ticketGet(`/api/v1/me/queue-entries/${encodeURIComponent(id)}`);
-  return response.json();
+  return parseTicket(await response.json());
 }

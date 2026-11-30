@@ -25,6 +25,18 @@ The real CLI `provision-queue` command completed twice against the disposable da
 
 Logs are outside the repository at `/tmp/dq-s3-feat3-*.log`. Important records are `final-go`, `targeted-final`, `browser`, `browser-regression`, `readiness-retest`, `web-tests`, `lint`, `typecheck` and `build`.
 
+## Review verification
+
+The review amendments use commit `99c6bf071f189bf37406d7c820aa434dfae91e8d` as the pre-fix baseline. They remain in the working tree for the author to commit.
+
+Required provisioning arguments are now checked before configuration loading and database access. Queue-specific flags are registered only for `provision-queue`. The CLI tests initially failed because missing arguments and irrelevant flags reached configuration loading, then passed after the parser change. A fully specified CLI provisioning command also completed against the disposable browser database.
+
+Owned active/detail reads now require and validate the four status fields on both initial server reads and client refreshes. READY_ORDER requires a positive safe integer and Ready WAITING state. Other reasons require null position and their corresponding readiness/status. The estimate remains explicitly unavailable and the observed timestamp must be an ISO UTC instant. The regression tests also ran against an exported copy of the original reader from `99c6bf0`, where malformed responses were accepted. The corrected reader rejects them and the coordinator retains the previous snapshot with an invalid-response failure.
+
+Real PostgreSQL concurrent provisioning tests passed three consecutive race-enabled runs. Identical requests converge on one queue/grant, while different IDs requesting the same prefix produce one success and one configuration refusal. Every run verifies preserved existing ticket rows, counters and grants, with no partial new queue/grant.
+
+The final Go integration/race suite passed 123 top-level tests and 83 subtests with zero failures and skips. `go vet -tags=integration ./...` passed. The web unit suite passed 34 tests including subtests. Lint, typecheck and production build passed. Browser verification against the built web app passed 9 cases with one H12 restart skip because the restart script was unset. The new case checks malformed-position stale state and successful recovery on both the list and detail pages. Logs are in `/tmp/dq-s3-review-*.log`, including the original-reader reproduction and current green results.
+
 ## Operator setup
 
 From `apps/api`, with the intended private environment loaded and migrations already applied, provide the actual restaurant and Host IDs. This example uses the existing synthetic demo identities.

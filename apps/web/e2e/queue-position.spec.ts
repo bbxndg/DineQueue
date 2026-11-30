@@ -30,3 +30,36 @@ test('S3 Q01/U01-U03: independent queues, ready rank, polling and scoped Host ac
     await expect(customer.page).toHaveURL(/\/login/);
   });
 });
+
+test('S3 review: malformed position keeps the last snapshot on list and detail, then recovers', async ({ browser }) => {
+  await withQueue(browser, async ({ customer, queue }) => {
+    const own = await join(customer, queue);
+    await setReady(customer, own.id, true);
+    const list = customer.page;
+    const detail = await list.context().newPage();
+    await list.goto('/my-queue');
+    await detail.goto(`/my-queue/${own.id}`);
+    for (const page of [list, detail]) {
+      await expect(page.getByRole('region', { name: 'Queue position' })).toContainText('Current ready queue position: 1');
+    }
+    const pattern = '**/api/v1/me/queue-entries/**';
+    await list.context().route(pattern, async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const invalid = (ticket: Record<string, unknown>) => ({ ...ticket, position: null, positionReason: 'READY_ORDER' });
+      await route.fulfill({ response, json: Array.isArray(body.entries)
+        ? { ...body, entries: body.entries.map(invalid) } : invalid(body) });
+    });
+    for (const page of [list, detail]) {
+      await page.getByRole('button', { name: 'Refresh status', exact: true }).click();
+      await expect(page.getByTestId('live-stale')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Queue position' })).toContainText('Current ready queue position: 1');
+    }
+    await list.context().unroute(pattern);
+    for (const page of [list, detail]) {
+      await page.getByRole('button', { name: 'Refresh status', exact: true }).click();
+      await expect(page.getByTestId('live-stale')).toHaveCount(0);
+      await expect(page.getByRole('region', { name: 'Queue position' })).toContainText('Current ready queue position: 1');
+    }
+  });
+});

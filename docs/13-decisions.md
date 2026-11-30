@@ -306,4 +306,16 @@ The [contracts](features/sprint3-contracts.md), [interfaces/data](features/sprin
 
 Queue-granted history/report services use one read-only REPEATABLE READ transaction. Versioned filter-bound cursors preserve keyset order, including equal event instants. No read performs lifecycle cleanup. Additive migration 0008 captures complete inventory at its actual effective instant; guarded CLI floor provisioning appends a snapshot under the existing floor lock. Future floor edits must reuse the helper atomically. Missing historical coverage and shared-floor denominators remain explicitly unavailable rather than reconstructed. Multiple registered queues conservatively count as a shared floor, including inactive queues.
 
-Mean exclusions and endpoint cohorts are specified in [interfaces](features/sprint3-ui-api-data.md#feat-4-implementation-details--30-november-2026). History currently resolves retained table codes; future renames require historical-label preservation before that editor is released. Local checks and the Issue-creation integration permission failure are recorded in [results](testing/sprint3-operations-results.md). No teammate approval is asserted here.
+Mean exclusions and endpoint cohorts are specified in [interfaces](features/sprint3-ui-api-data.md#feat-4-implementation-details--30-november-2026).
+
+## DEC-046 — Feat 5 floor setup implementation details (F-19)
+
+30 November 2026, **implemented in the working tree; teammate review and release pending**. Implements DEC-042 without changing S1/S2 transitions or matching rules.
+
+- Operator-only `db grant-floor-configuration` / `revoke-floor-configuration` (exact database name; production consent) are the only writers of `restaurant_configuration_grants`. Migration 0009 grants nobody. No HTTP grant route exists.
+- Layout edits lock floor → all restaurant tables in UUID order, recheck the grant under the floor lock, and roll back the change, its audit and its Feat 4 inventory snapshot together. A no-op save keeps the version.
+- Zone moves are refused for any table with membership or connection history (FK-referenced identity); retirement uses OUT_OF_SERVICE and inactive connections. Name/code uniqueness is case-insensitive in the service and deferrable in the database, so atomic swaps work.
+- Historical labels: 0009 adds an immutable, trigger-filled `table_code_snapshot` to group members before renames are allowed. History reads that label.
+- Web activation shares the CLI rules through `activateLockedQueue`. An already-SEATING queue is a no-op before version validation. Error codes added: `STALE_LAYOUT`, `TABLE_BUSY`, `HISTORY_PROTECTED`, `FLOOR_NOT_READY`; a CALLED ticket reuses `CALL_IN_PROGRESS`.
+
+Details: [interfaces](features/sprint3-ui-api-data.md#feat-5-implementation-details--30-november-2026); evidence: [results](testing/sprint3-floor-setup-results.md). No teammate approval is asserted here. History currently resolves retained table codes; future renames require historical-label preservation before that editor is released. Local checks and the Issue-creation integration permission failure are recorded in [results](testing/sprint3-operations-results.md). No teammate approval is asserted here.

@@ -121,6 +121,20 @@ Data migrations: new `restaurant_configuration_grants` with restaurant/user FKs,
 
 UI `/host/floor/setup?restaurantId=...`: Configured Host navigation; form/list for zones and tables, explicit connection picker with capacity preview, dirty-state warning and Save. Show busy restrictions before submission but enforce them on server. Successful save replaces local versions with returned snapshot. Stale 409 keeps local edits for inspection, fetches current data and requires user reconciliation; no silent overwrite/retry. Activation has a distinct confirmation and requires current queue/floor state. A normal queue Host sees operations without setup permission, with no self-grant action.
 
+### Feat 5 implementation details — 30 November 2026
+
+Implemented in the working tree on `feat5/sprint3-floor-setup`; teammate review is pending. These details refine §5 without changing S1/S2 transitions.
+
+- Additional read: `GET /host/restaurants` returns `{restaurants:[{id,name,timezone}]}` for active configuration grants only. Configuration responses add `restaurantName`, `timezone`, per-table `inService` (status ≠ OUT_OF_SERVICE), `busy` and `zoneLocked`, and `queues` (this restaurant's queues the caller already holds a queue grant for, with `operationsMode`). Unknown and ungranted restaurants both return 403; a malformed ID returns 404.
+- Errors: 400 `VALIDATION_ERROR` carries a fixed explanatory message. 409 codes are `STALE_LAYOUT` (layout version mismatch for save or activation), `TABLE_BUSY`, `HISTORY_PROTECTED`, `FLOOR_NOT_READY`, `CALL_IN_PROGRESS` and the existing `IDEMPOTENCY_CONFLICT`. No SQL text is returned.
+- Validation refinements: names and codes are trimmed, control characters are rejected, and uniqueness ignores letter case (retired tables keep their codes). A new connection must be submitted active. An active connection needs both tables in service in an active zone of the connection. An in-service table in an inactive zone is rejected, so the UI takes idle tables out of service and retires their connections when a zone is deactivated. A table with any membership or connection row cannot change zone (`HISTORY_PROTECTED`). Rule order: shape/references (400) → busy/history (409) → final graph (400). A save with no field changes writes nothing and keeps the layout version.
+- Zone-name and table-code unique constraints are `DEFERRABLE INITIALLY IMMEDIATE` and deferred inside a configuration edit, so codes can be swapped atomically.
+- Historical labels: `seating_assignment_tables.table_code_snapshot` is backfilled from current codes in 0009, filled on every insert by trigger and immutable. Operations history reads it instead of the current table code.
+- Activation recheck order: queue grant, configuration grant, replay, floor→queue lock, locked configuration-grant recheck, replay, already-SEATING no-op, version check, then the CLI's shared `activateLockedQueue` rules. A missing floor row is reported as `FLOOR_NOT_READY`.
+- Audit: append-only `floor_configuration_audit` (UPDATE rejected by trigger) records actor, `UPDATE_LAYOUT`/`ENABLE_SEATING`, layout version, queue for activation and change counts only.
+
+Evidence: [Feat 5 results](../testing/sprint3-floor-setup-results.md).
+
 ## 6. Verification and deployment boundary
 
 Use existing Go unit/integration/race, web unit/lint/type/build and production-built browser regression paths. Isolated disposable `_test` database and synthetic credentials only; no destructive integration test against public Cloud SQL. Record exact commands, date, tested SHA, counts, exit code and CI URL after execution. A proposed test name is not a result. Load testing stays local with documented workload/hardware; public smoke checks only authorized synthetic workflows and persistence. Layout/grant migrations and public display default-off behavior require reviewed deploy/forward-fix procedures before enabling them on Cloud Run.

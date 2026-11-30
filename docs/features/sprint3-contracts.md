@@ -89,6 +89,8 @@ The initial configuration grant is provisioned by an operator; no Host may self-
 
 Definition of Done: F01–F08, permission/CSRF/stale/concurrent tests, populated-data migration preservation, web creation of approved T4(6)+T5(4), rejection of T7(8) for ten people and a separate explicit activation demonstration. A cloud SQL command is not evidence that this web feature exists.
 
+Feat 5 implements F-19 on `feat5/sprint3-floor-setup` (migration 0009, operator grant CLI, configuration and activation APIs, `/host/floor/setup`). Local verification of F01–F08 is recorded in [floor setup results](../testing/sprint3-floor-setup-results.md). Teammate review, committed-SHA CI and deployment remain open.
+
 ## 9. F-13 Quality, integration and release
 
 Requirements: NFR-001–009 and NFR-010/013/015 at the relevant boundaries.

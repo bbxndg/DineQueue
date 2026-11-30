@@ -62,6 +62,8 @@ Feat 3 executes these cases in the working tree on `feat3/sprint3-queues-custome
 
 ## Floor setup and activation
 
+Feat 5 executes F01–F08 in the working tree on `feat5/sprint3-floor-setup` over `75c2cc3`. See [commands, results and limitations](sprint3-floor-setup-results.md); these are not results for a committed or deployed SHA.
+
 | ID | AC | Level / precondition and input | Expected result |
 |---|---|---|---|
 | F01 | 09 | API/DB: C versus Customer, anonymous, queue-only Host, foreign restaurant, revoked grant and invalid CSRF/Origin | Only configuration-granted Host writes; existing queue grant alone insufficient; no self-grant route |

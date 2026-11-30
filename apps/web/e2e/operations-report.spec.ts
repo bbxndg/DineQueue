@@ -28,6 +28,10 @@ test('S3 operations: real manual outcome, filters, empty history, stale recovery
     await page.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page.getByText('No history records for this period.')).toBeVisible();
     await page.getByRole('link', { name: 'Analytics', exact: true }).click();
+    // Review #72: History and Analytics both have an "Apply filters" button. Wait until the
+    // client navigation has rendered Analytics, or the click can hit the outgoing History form.
+    await expect(page).toHaveURL(/\/host\/analytics\?/);
+    await expect(page.getByRole('heading', { name: 'Operations analytics', level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page.getByText('Completed means the waitlist interaction finished. Dining checkout is counted separately.')).toBeVisible();
     await expect(page.getByText('Completed waitlist tickets').locator('..')).toContainText('1');

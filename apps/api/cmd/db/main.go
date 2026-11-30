@@ -22,22 +22,26 @@ func main() {
 	}
 }
 func run() error {
-	if len(os.Args) < 2 || (os.Args[1] != "migrate" && os.Args[1] != "seed" && os.Args[1] != "provision-demo" && os.Args[1] != "provision-floor" && os.Args[1] != "enable-seating") {
-		return errors.New("usage: db migrate|seed|provision-demo|provision-floor|enable-seating --queue-id=<uuid> --confirm-database=<database>")
+	if len(os.Args) < 2 || (os.Args[1] != "migrate" && os.Args[1] != "seed" && os.Args[1] != "provision-demo" && os.Args[1] != "provision-floor" && os.Args[1] != "enable-seating" && os.Args[1] != "provision-queue") {
+		return errors.New("usage: db migrate|seed|provision-demo|provision-floor|enable-seating|provision-queue --queue-id=<uuid> --confirm-database=<database>")
 	}
 	flags := flag.NewFlagSet(os.Args[1], flag.ContinueOnError)
 	queueID := flags.String("queue-id", "", "queue UUID")
+	restaurantID := flags.String("restaurant-id", "", "restaurant UUID")
+	queueName := flags.String("name", "", "queue name")
+	prefix := flags.String("prefix", "", "distinct queue prefix")
+	hostID := flags.String("host-id", "", "explicit Host UUID to grant")
 	confirmedDatabase := flags.String("confirm-database", "", "exact synthetic database name")
-	confirmProduction := flags.Bool("i-understand-production", false, "enable-seating only: required when APP_ENV=production")
-	if os.Args[1] == "provision-floor" || os.Args[1] == "enable-seating" {
+	confirmProduction := flags.Bool("i-understand-production", false, "required for enable-seating/provision-queue when APP_ENV=production")
+	if os.Args[1] == "provision-floor" || os.Args[1] == "enable-seating" || os.Args[1] == "provision-queue" {
 		if err := flags.Parse(os.Args[2:]); err != nil {
 			return err
 		}
 		if flags.NArg() != 0 || *queueID == "" || *confirmedDatabase == "" {
 			return errors.New("queue-id and confirm-database are required")
 		}
-		if *confirmProduction && os.Args[1] != "enable-seating" {
-			return errors.New("--i-understand-production applies only to enable-seating")
+		if *confirmProduction && os.Args[1] != "enable-seating" && os.Args[1] != "provision-queue" {
+			return errors.New("--i-understand-production applies only to enable-seating or provision-queue")
 		}
 	} else if len(os.Args) != 2 {
 		return errors.New("unexpected database command arguments")
@@ -62,6 +66,8 @@ func run() error {
 	defer pool.Close()
 	if os.Args[1] == "migrate" {
 		err = schema.Migrate(ctx, database)
+	} else if os.Args[1] == "provision-queue" {
+		err = queue.ProvisionQueue(ctx, database, queue.QueueProvisionOptions{QueueID: *queueID, RestaurantID: *restaurantID, Name: *queueName, Prefix: *prefix, HostID: *hostID, Database: *confirmedDatabase, Environment: cfg.Environment, ConfirmProduction: *confirmProduction})
 	} else if os.Args[1] == "provision-floor" {
 		err = queue.ProvisionFloor(ctx, database, *queueID, *confirmedDatabase)
 	} else if os.Args[1] == "enable-seating" {

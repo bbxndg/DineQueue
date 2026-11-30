@@ -43,6 +43,8 @@ Requirements: FR-017, FR-009 and NFR-003/001. Reuse queue selection, queue grant
 
 Operator provisions the second queue and grants through a reviewed, explicit DB tool, never unrestricted SQL in the browser. No queue-creation web UI or new privilege escalation is included. Existing list/join/Host endpoints are reused. Queue-local ticket codes may repeat across queues; every authenticated view shows the queue name. Configuration remains compatible with MANUAL and SEATING. Definition of Done: Q01–Q03, repeatable setup instructions, two-queue UI demonstration and concurrency evidence.
 
+Feat 3 combines F-10 and F-17 on `feat3/sprint3-queues-customer-status`. Implementation and local verification are recorded in [queues/status results](../testing/sprint3-queues-status-results.md).
+
 ## 5. F-17 Customer status and guarded estimate
 
 Requirements: FR-031, BR-024, NFR-003/006. Reuse owned reads and Lab 7 refresh coordination.

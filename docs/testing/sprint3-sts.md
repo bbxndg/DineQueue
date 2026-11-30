@@ -29,6 +29,8 @@ Unit checks cover pure validation/formulas; integration checks prove permissions
 
 ## Additional queue and Customer status
 
+Feat 3 executes these cases in the working tree on `feat3/sprint3-queues-customer-status`. See [commands, results and limitations](sprint3-queues-status-results.md).
+
 | ID | AC | Level / precondition and input | Expected result |
 |---|---|---|---|
 | Q01 | 05 | API/DB/browser: provision Q2 twice, join Q1/Q2 on same service date and select queues | Independent counters/queue names; repeat setup preserves tickets, sequences and existing grants |

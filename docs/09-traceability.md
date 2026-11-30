@@ -84,7 +84,7 @@ The [complete S2 review matrix](testing/sprint2-traceability.md) maps S2-AC-001�
 | FR-030, BR-011,023 | F-14 | S2 | S2-AC-008 selected-set Ready FIFO and audited alternate-set choice are explainable | S2-T-018,019 | Planned |
 | FR-031, BR-024 | F-17 | S3 | S3-AC-001 visible own ticket; no guaranteed ETA | S3-T-001,002 | Planned |
 | FR-032, BR-014 | F-11,F-18 | S3 | S3-AC-002 metrics reconcile with seeded events | S3-T-003,004 | Planned |
-| FR-033 | F-19 | S3 | S3-AC-003 manager edit rejects invalid connectivity | S3-T-005,006 | Planned |
+| FR-033 | F-19 | S3 | S3-AC-003 manager edit rejects invalid connectivity (now S3-AC-09, configuration-granted HOST) | S3-T-005,006 → F01–F08 | Implemented locally, unreviewed ([results](testing/sprint3-floor-setup-results.md)) |
 | NFR-013,015 | F-01,F-12,F-16 | S2/S3 | S3-AC-004 privacy and CSRF/security controls verified | S3-T-007,008 | Planned |
 
 | FR-014, BR-012 | F-08 | S2 | S2-AC-009 only owner cancels WAITING | S2-T-020,021 | Planned |

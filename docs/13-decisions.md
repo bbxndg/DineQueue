@@ -319,3 +319,14 @@ Mean exclusions and endpoint cohorts are specified in [interfaces](features/spri
 - Web activation shares the CLI rules through `activateLockedQueue`. An already-SEATING queue is a no-op before version validation. Error codes added: `STALE_LAYOUT`, `TABLE_BUSY`, `HISTORY_PROTECTED`, `FLOOR_NOT_READY`; a CALLED ticket reuses `CALL_IN_PROGRESS`.
 
 Details: [interfaces](features/sprint3-ui-api-data.md#feat-5-implementation-details--30-november-2026); evidence: [results](testing/sprint3-floor-setup-results.md). No teammate approval is asserted here. History currently resolves retained table codes; future renames require historical-label preservation before that editor is released. Local checks and the Issue-creation integration permission failure are recorded in [results](testing/sprint3-operations-results.md). No teammate approval is asserted here.
+
+## DEC-047 — Feat 6 public display implementation details (F-12), 1 December 2026 — pending team review
+
+Status: **PROPOSED; implemented locally on `feat6/sprint3-public-display`, uncommitted and not reviewed**.
+
+- Permission reuses Feat 5: settings reads and writes need the queue grant and the restaurant configuration grant (`hasConfigurationGrant`), plus CSRF/Origin for writes. No new permission model or grant route.
+- Settings live in `queue_display_settings` (migration 0011): one row per queue, globally unique slug, `enabled`, `version`, `updated_by/updated_at`. No row = disabled. Writes lock the queue row, share-lock the grant, and check `expectedVersion` (0 for the first write).
+- An added `GET /host/queues/{queueId}/display-settings` returns `{enabled, slug, version}` so the UI can show the current version; the contract listed only PUT.
+- UUID-shaped slugs are rejected so no display can be addressed by a private ID.
+- The public route has no authentication middleware, keeps the existing 5 s deadline, and returns only `{tickets:[{ticketCode,status:"CALLED"}]}`. The page fetches cookie-free and treats 404 as "not available" while continuing to poll.
+- Settings changes are not written to `floor_configuration_audit`, because its `action` CHECK allows only layout/activation; `updated_by/updated_at` record the last change. A separate audit would need a reviewed migration.

@@ -93,6 +93,14 @@ Implementation and actual checks are recorded in [Feat 4 results](../testing/spr
 
 Page `/public/now-serving/{slug}`. Distinct globally unique slugs and enable flag/version live in a new queue-display configuration table, disabled by default. Claiming a slug is not an authorization mechanism. Enable settings require CSRF/Origin, current version and scoped permission. Duplicate slug/stale version returns409. Public reads use a dedicated field allowlist, no cookies/CSRF token/private DTO fields. No store/cache of current-call data in the browser or shared HTTP caches. Rate and timeout controls still apply. No matching display is publicly discoverable from a private queue ID.
 
+Implementation notes (Feat 6, local, uncommitted at the time; see [public display results](../testing/sprint3-public-display-results.md)):
+
+- `GET /host/queues/{queueId}/display-settings` is added for the Host settings page, with the same configuration + queue grants as PUT. Both return `{enabled, slug, version}`; with no settings row it is `{enabled:false, slug:null, version:0}` (default off), and the first PUT uses `expectedVersion:0`.
+- PUT body is exactly `{expectedVersion, enabled, slug}` (integer >= 0, boolean, valid slug); unknown, duplicate or missing keys are 400 `VALIDATION_ERROR`. Conflicts are 409 `STALE_SETTINGS` (version) and 409 `DISPLAY_SLUG_TAKEN` (another queue holds the slug).
+- A slug that has the canonical UUID shape is rejected (400 on settings and on the public read) even though it matches the character pattern, so a display can never be addressed by a private queue or other ID.
+- Public errors use the existing envelope `{error:{code,message,requestId}}`; `requestId` is the per-request correlation value, not a private record identifier.
+- The public page reads with `credentials:'omit'` and keeps polling after a 404 (shown as not available), so a kiosk recovers if the display is re-enabled. The public route keeps the existing 5 s request deadline; no new rate limiter is introduced.
+
 ## 5. Floor setup and seating activation
 
 | Method/path | Inputs | Success / access |

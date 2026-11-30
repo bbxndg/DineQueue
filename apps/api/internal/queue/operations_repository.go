@@ -60,8 +60,8 @@ func (r *Repository) operationHistory(ctx context.Context, id string, q operatio
 	err := r.db.WithContext(ctx).Raw(`SELECT * FROM (
  SELECT 'EVENT:'||ev.id::text AS event_key, sq.ticket_prefix||'-'||lpad(e.sequence_number::text,GREATEST(3,length(e.sequence_number::text)),'0') AS ticket_code,
  e.party_size,ev.action,ev.occurred_at,'EVENT' AS origin,
- COALESCE((SELECT jsonb_agg(dt.code ORDER BY dt.code) FROM seating_assignment_tables m
- JOIN dining_tables dt ON dt.id=m.table_id WHERE m.assignment_id=ev.assignment_id),'[]'::jsonb)::text AS table_codes
+ COALESCE((SELECT jsonb_agg(m.table_code_snapshot ORDER BY m.table_code_snapshot) FROM seating_assignment_tables m
+ WHERE m.assignment_id=ev.assignment_id),'[]'::jsonb)::text AS table_codes
  FROM operation_events ev JOIN queue_entries e ON e.id=ev.entry_id AND e.queue_id=ev.queue_id
  JOIN service_queues sq ON sq.id=ev.queue_id
  WHERE ev.queue_id=@queue AND ev.occurred_at>=@start AND ev.occurred_at<@end

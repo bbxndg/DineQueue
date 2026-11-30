@@ -28,6 +28,9 @@ func (h *HTTP) registerHost(router fiber.Router) {
 	group.Post("/:queueId/entries/:entryId/no-show", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.noShow)
 	group.Post("/:queueId/call-next", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.callNext)
 	group.Post("/:queueId/entries/:entryId/complete", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.complete)
+	// F-19: separate explicit activation; the service also requires the configuration grant.
+	group.Post("/:queueId/enable-seating", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.enableSeating)
+	h.registerFloorSetup(router)
 }
 
 func hostError(c fiber.Ctx, err error) error {

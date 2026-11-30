@@ -33,6 +33,7 @@ export default async function FloorPage({ searchParams }: { searchParams: Promis
     <nav aria-label="Host navigation" className="mt-4 flex flex-wrap gap-4">
       <Link href={queue ? `/host/queue?queue=${encodeURIComponent(queue.id)}` : '/host/queue'} prefetch={false} className="min-h-11 py-2 text-wine underline">Queue board</Link>
       {configurable && <Link href="/host/floor/setup" prefetch={false} className="min-h-11 py-2 text-wine underline">Floor setup</Link>}
+      {configurable && queue && <Link href={`/host/display?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="min-h-11 py-2 text-wine underline">Public display</Link>}
       {queues.length > 1 && queues.map(q => <Link key={q.id} href={`/host/floor?queueId=${encodeURIComponent(q.id)}`} prefetch={false} aria-current={q.id === queue?.id ? 'page' : undefined} className="min-h-11 py-2 text-wine underline">{q.name}</Link>)}
     </nav>
     {!queue || denied ? <p role="alert" className="mt-6">{requested ? 'This queue is not available to your account.' : 'No queue is assigned to your account.'}</p> : <>

@@ -129,8 +129,15 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 	}
 	var versions int64
 	database.Table("schema_migrations").Count(&versions)
-	if versions != 8 {
+	if versions != 9 {
 		t.Fatalf("versions %d", versions)
+	}
+	// F-19 (0009): no configuration grant or audit row is created for anyone.
+	for _, table := range []string{"restaurant_configuration_grants", "floor_configuration_audit"} {
+		var n int64
+		if err := database.Table(table).Count(&n).Error; err != nil || n != 0 {
+			t.Fatalf("%s rows %d err %v", table, n, err)
+		}
 	}
 	var snapshots int64
 	database.Table("floor_configuration_snapshots").Count(&snapshots)

@@ -33,6 +33,7 @@ func (h *HTTP) Register(router fiber.Router) {
 	meGroup.Post("/queue-entries/:entryId/cancel", h.auth.CSRF, h.cancel)
 
 	h.registerHost(router)
+	h.registerPublic(router)
 }
 
 func deadline(c fiber.Ctx) error {

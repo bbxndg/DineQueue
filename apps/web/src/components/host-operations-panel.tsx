@@ -65,13 +65,14 @@ export function HostOperationsPanel({ view, queueId, queues, zones, today }: {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [announcement, setAnnouncement] = useState('');
   const [denied, setDenied] = useState(false);
   const request = useRef<AbortController | null>(null);
   const generation = useRef(0);
   useEffect(() => () => { generation.current++; request.current?.abort(); }, []);
 
   function clear() {
-    generation.current++; request.current?.abort(); setSnapshot(null); setBusy(false); setError(''); setDenied(false);
+    generation.current++; request.current?.abort(); setSnapshot(null); setBusy(false); setError(''); setDenied(false); setAnnouncement('');
   }
   function change(next: OperationFilters) { clear(); setFilters(next); }
   async function load(more = false) {
@@ -79,11 +80,12 @@ export function HostOperationsPanel({ view, queueId, queues, zones, today }: {
     const controller = new AbortController(); request.current = controller;
     const current = ++generation.current;
     const cursor = more && snapshot && 'items' in snapshot.data ? snapshot.data.nextCursor : null;
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setAnnouncement(more ? 'Loading additional history records…' : 'Loading operations…');
     try {
       const outcome = await readOperations(view, queueId, filters, cursor, controller.signal);
       if (controller.signal.aborted || current !== generation.current) return;
       if (outcome.kind === 'status') {
+        setAnnouncement('');
         if (outcome.status === 401 || outcome.status === 403) {
           setSnapshot(null); setDenied(true); setError('Access to this queue is no longer available.');
           if (outcome.status === 401) { router.replace('/login'); router.refresh(); }
@@ -93,13 +95,20 @@ export function HostOperationsPanel({ view, queueId, queues, zones, today }: {
       const data = more && snapshot && 'items' in snapshot.data && 'items' in outcome.data
         ? appendOperationHistory(snapshot.data, outcome.data) : outcome.data;
       setSnapshot({ filters: { ...filters }, data }); setDenied(false);
+      if ('items' in data) {
+        const previous = more && snapshot && 'items' in snapshot.data ? snapshot.data.items.length : 0;
+        const summary = more ? `${data.items.length - previous} additional records loaded. ${data.items.length} records total.`
+          : `${data.items.length} history records loaded.`;
+        setAnnouncement(`${summary}${data.nextCursor === null ? ' End of operations history.' : ''}`);
+      } else setAnnouncement('Operations report loaded.');
     } catch {
-      if (!controller.signal.aborted && current === generation.current) setError('Unable to load operations. Please try again.');
+      if (!controller.signal.aborted && current === generation.current) { setAnnouncement(''); setError('Unable to load operations. Please try again.'); }
     } finally { if (current === generation.current) setBusy(false); }
   }
   function submit(event: FormEvent) { event.preventDefault(); void load(); }
   const currentZone = snapshot ? zones.find(zone => zone.id === snapshot.filters.zoneId)?.name ?? 'All zones' : '';
   return <section className="mt-6">
+    <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
     <label className="grid max-w-md gap-2">Queue<select value={selectedQueue} onChange={event => { clear(); setSelectedQueue(event.target.value); router.push(`/host/${view}?queueId=${encodeURIComponent(event.target.value)}`); }} className="min-h-11 rounded-lg border border-wine/30 bg-white px-3">{queues.map(queue => <option key={queue.id} value={queue.id}>{queue.name}</option>)}</select></label>
     <form onSubmit={submit} className="mt-5 flex flex-wrap items-end gap-4">
       <label className="grid gap-2">From<input required type="date" value={filters.from} onChange={event => change({ ...filters, from: event.target.value })} className="min-h-11 rounded-lg border border-wine/30 bg-white px-3" /></label>
@@ -113,8 +122,8 @@ export function HostOperationsPanel({ view, queueId, queues, zones, today }: {
     {snapshot && <div aria-label="Operations results" aria-busy={busy} className="mt-8">
       <p className="font-semibold">{snapshot.filters.from} to {snapshot.filters.to} · {currentZone} · {snapshot.data.timezone}{error && ' · Previous result'}</p>
       {'items' in snapshot.data ? <HistoryResults page={snapshot.data} /> : <ReportResults report={snapshot.data} />}
-      {'items' in snapshot.data && snapshot.data.nextCursor && <button onClick={() => void load(true)} disabled={busy || denied} className="mt-6 min-h-11 rounded-lg border border-wine px-5">Load more</button>}
-      {'items' in snapshot.data && snapshot.data.items.length > 0 && snapshot.data.nextCursor === null && <p role="status" className="mt-5 text-sm">End of operations history.</p>}
+      {'items' in snapshot.data && snapshot.data.items.length > 0 && <button onClick={() => { if (!busy && !denied && snapshot.data && 'items' in snapshot.data && snapshot.data.nextCursor) void load(true); }} aria-disabled={busy || denied || !snapshot.data.nextCursor} className="mt-6 min-h-11 rounded-lg border border-wine px-5 aria-disabled:opacity-50">Load more</button>}
+      {'items' in snapshot.data && snapshot.data.items.length > 0 && snapshot.data.nextCursor === null && <p className="mt-5 text-sm">End of operations history.</p>}
     </div>}
   </section>;
 }

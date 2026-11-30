@@ -23,6 +23,9 @@ const timezone = (value: unknown): value is string => {
   try { new Intl.DateTimeFormat('en-GB', { timeZone: value }); return true; } catch { return false; }
 };
 const instant = (v: unknown): v is string => typeof v === 'string' && Number.isFinite(Date.parse(v));
+// Relative tolerance admits harmless floating-point serialization differences.
+const reconciles = (actual: number, expected: number) =>
+  Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(actual), Math.abs(expected));
 function invalid(): never { throw new Error('Unexpected operations response'); }
 
 export function parseOperationHistory(value: unknown, filters: OperationFilters): OperationHistoryPage {
@@ -57,10 +60,14 @@ export function parseOperationsReport(value: unknown, queueId: string, filters: 
   if (!metric(value.metrics.occupiedTableSeconds) || !nullableMetric(value.metrics.utilization)
     || typeof value.coverage.complete !== 'boolean' || !(value.coverage.reason === null || typeof value.coverage.reason === 'string')
     || !nullableMetric(value.coverage.inServiceTableSeconds) || !count(value.coverage.excludedUnassignedTickets)) return invalid();
+  if (rate.denominator > 0 && (typeof rate.value !== 'number'
+    || !reconciles(rate.value, rate.numerator / rate.denominator))) return invalid();
   const coverage = value.coverage;
   const utilization = value.metrics.utilization;
   if (utilization !== null && (!coverage.complete || coverage.reason !== null
     || !metric(coverage.inServiceTableSeconds) || coverage.inServiceTableSeconds <= 0)) return invalid();
+  if (typeof utilization === 'number' && typeof coverage.inServiceTableSeconds === 'number'
+    && !reconciles(utilization, value.metrics.occupiedTableSeconds / coverage.inServiceTableSeconds)) return invalid();
   if (!coverage.complete && (utilization !== null || coverage.inServiceTableSeconds !== null)) return invalid();
   return value as unknown as OperationsReport;
 }

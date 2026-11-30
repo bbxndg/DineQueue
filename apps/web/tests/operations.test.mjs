@@ -35,3 +35,18 @@ test('default report date uses restaurant timezone across UTC midnight', () => {
   assert.equal(localOperationDate('Asia/Bangkok', at), '2026-12-01');
   assert.equal(localOperationDate('America/New_York', at), '2026-11-30');
 });
+
+test('report ratios must reconcile with their counts and table times', () => {
+  const valid = {
+    ...report,
+    metrics: { ...report.metrics, noShowRate: { value: 1 / 3, numerator: 1, denominator: 3 }, utilization: 0.5 },
+    coverage: { ...report.coverage, complete: true, reason: null, inServiceTableSeconds: 2400 },
+  };
+  assert.doesNotThrow(() => parseOperationsReport(valid, 'queue', filters));
+  assert.doesNotThrow(() => parseOperationsReport({ ...valid, metrics: { ...valid.metrics, utilization: 0.5 + 1e-12 } }, 'queue', filters));
+  for (const change of [
+    { ...valid.metrics, noShowRate: { value: 0.9, numerator: 1, denominator: 2 } },
+    { ...valid.metrics, utilization: 0.9 },
+    { ...valid.metrics, noShowRate: { value: null, numerator: 1, denominator: 0 } },
+  ]) assert.throws(() => parseOperationsReport({ ...valid, metrics: change }, 'queue', filters));
+});

@@ -41,6 +41,23 @@ test('S3 operations: real manual outcome, filters, empty history, stale recovery
     await page.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page.locator('section').getByRole('alert')).toContainText('Showing the last successful result.');
     await page.unroute(reportEndpoint);
+    // Individually valid fields with inconsistent ratios must also keep stale data.
+    for (const kind of ['rate', 'utilization']) {
+      await page.route(reportEndpoint, async route => {
+        const response = await route.fetch();
+        const body = await response.json();
+        if (kind === 'rate') body.metrics.noShowRate = { numerator: 1, denominator: 2, value: 0.9 };
+        else {
+          body.metrics.occupiedTableSeconds = 1200; body.metrics.utilization = 0.9;
+          body.coverage = { ...body.coverage, complete: true, reason: null, inServiceTableSeconds: 2400 };
+        }
+        await route.fulfill({ response, json: body });
+      });
+      await page.getByRole('button', { name: 'Apply filters' }).click();
+      await expect(page.locator('section').getByRole('alert')).toContainText('Showing the last successful result.');
+      await expect(page.getByText('Completed waitlist tickets').locator('..')).toContainText('1');
+      await page.unroute(reportEndpoint);
+    }
     sql(`DELETE FROM operator_queue_permissions WHERE queue_id='${f.queue}' AND user_id='${f.host.userId}'`);
     await page.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page.locator('section').getByRole('alert')).toContainText('no longer available');

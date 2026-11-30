@@ -23,8 +23,11 @@ func main() {
 	}
 }
 func run() error {
+	if len(os.Args) >= 2 && (os.Args[1] == "grant-floor-configuration" || os.Args[1] == "revoke-floor-configuration") {
+		return configurationGrant(os.Args[1] == "revoke-floor-configuration", os.Args[2:])
+	}
 	if len(os.Args) < 2 || (os.Args[1] != "migrate" && os.Args[1] != "seed" && os.Args[1] != "provision-demo" && os.Args[1] != "provision-floor" && os.Args[1] != "enable-seating" && os.Args[1] != "provision-queue") {
-		return errors.New("usage: db migrate|seed|provision-demo|provision-floor|enable-seating|provision-queue --queue-id=<uuid> --confirm-database=<database>")
+		return errors.New("usage: db migrate|seed|provision-demo|provision-floor|enable-seating|provision-queue --queue-id=<uuid> --confirm-database=<database> | grant-floor-configuration|revoke-floor-configuration --restaurant-id=<uuid> --host-id=<uuid> --confirm-database=<database>")
 	}
 	flags := flag.NewFlagSet(os.Args[1], flag.ContinueOnError)
 	queueID := flags.String("queue-id", "", "queue UUID")
@@ -106,5 +109,50 @@ func run() error {
 		return errors.New("database command failed; verify configuration, schema and seed password requirements")
 	}
 	log.Print("database command completed")
+	return nil
+}
+
+// configurationGrant is the operator-only writer of F-19 restaurant configuration
+// grants. There is no HTTP route for it, so no Host can self-grant.
+func configurationGrant(revoke bool, args []string) error {
+	name := "grant-floor-configuration"
+	if revoke {
+		name = "revoke-floor-configuration"
+	}
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+	restaurantID := flags.String("restaurant-id", "", "restaurant UUID")
+	hostID := flags.String("host-id", "", "Host user UUID")
+	confirmedDatabase := flags.String("confirm-database", "", "exact current database name")
+	confirmProduction := flags.Bool("i-understand-production", false, "required when APP_ENV=production")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 || *restaurantID == "" || *hostID == "" || *confirmedDatabase == "" {
+		return errors.New("--restaurant-id, --host-id and --confirm-database are required")
+	}
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	database, err := postgres.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	pool, err := database.DB()
+	if err != nil {
+		return errors.New("cannot access database")
+	}
+	defer pool.Close()
+	result, err := queue.ProvisionConfigurationGrant(ctx, database, queue.ConfigurationGrantOptions{RestaurantID: *restaurantID, HostID: *hostID,
+		Database: *confirmedDatabase, Environment: cfg.Environment, ConfirmProduction: *confirmProduction, Revoke: revoke})
+	if errors.Is(err, queue.ErrConfigurationGrant) {
+		return err
+	}
+	if err != nil {
+		return errors.New("database command failed; verify configuration and schema")
+	}
+	log.Printf("%s: database %s restaurant %q (%s) host %s active %t -> %t", name, *confirmedDatabase, result.RestaurantName, result.RestaurantID, result.HostID, result.ActiveBefore, result.ActiveAfter)
 	return nil
 }

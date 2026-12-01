@@ -19,7 +19,10 @@ resources and public ingress; it is not part of local verification.
   and runtime upstream both use `http://127.0.0.1:8081`. Live uploads use a Git
   archive of the reviewed main SHA, not the working directory or ignored `.env`.
 - `smoke_test.py` checks DineQueue HTTPS liveness, database readiness, login HTML
-  and anonymous denial. Optional environment credentials check secure session,
+  and anonymous denial (`/api/v1/auth/me` and Host `/api/v1/host/queues` are 401).
+  Since Sprint 3 Feat 7 it also checks that a reserved display slug is 404 without
+  call data (public display default-off). Every check also passes for an older
+  rollback image, where Next.js serves an HTML 404 for the public path. Optional environment credentials check secure session,
   identity and logout. It does not create tickets or prove the Host journey.
 - `release.sh` invokes `release.py`: default is a no-network plan; `--validate-only`
   performs read-only discovery plus server validation; `--apply` validates, migrates

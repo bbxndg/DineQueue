@@ -19,13 +19,17 @@ class SmokeTests(unittest.TestCase):
             '/api/health/ready': (200,b'{"status":"ready"}'),
             '/login': (200,b'<html>Sign in</html>'),
             '/api/v1/auth/me': (401,b'{"error":{"code":"UNAUTHENTICATED"}}'),
+            '/api/v1/host/queues': (401,b'{"error":{"code":"UNAUTHENTICATED","message":"Please sign in.","requestId":"r"}}'),
+            '/api/v1/public/displays/smoke-check-display-off/now-serving': (404,b'{"error":{"code":"NOT_FOUND","message":"Display not found.","requestId":"r"}}'),
         }[path]
+
+    ANON = len(smoke.ANONYMOUS_CHECKS)
 
     def test_read_only_public_checks_and_anonymous_authorization(self):
         with patch.object(smoke, 'Client') as client, contextlib.redirect_stdout(io.StringIO()):
             client.return_value.request.side_effect=self.responses
             smoke.check('https://dinequeue.example.test', {})
-            self.assertEqual(client.return_value.request.call_count,4)
+            self.assertEqual(client.return_value.request.call_count,self.ANON)
 
     def test_db_not_ready_fails(self):
         def unavailable(path, **kwargs):
@@ -34,6 +38,33 @@ class SmokeTests(unittest.TestCase):
             client.return_value.request.side_effect=unavailable
             with self.assertRaisesRegex(RuntimeError,'/api/health/ready'):
                 smoke.check('https://dinequeue.example.test',{})
+
+    def test_public_display_must_be_default_off_and_host_routes_need_login(self):
+        leaks = {
+            '/api/v1/public/displays/smoke-check-display-off/now-serving': [
+                (200,b'{"tickets":[{"ticketCode":"A-001","status":"CALLED"}]}'),
+                (404,b'{"error":{"code":"NOT_FOUND"},"tickets":[]}'),
+                (404,b'{"error":{"code":"VALIDATION_ERROR"}}'),
+                (404,b'<html>{"tickets":[{"ticketCode":"A-001"}]}</html>'),
+            ],
+            '/api/v1/host/queues': [(200,b'{"queues":[]}'), (401,b'{"error":{"code":"UNAUTHENTICATED"},"queues":[]}')],
+        }
+        for path, bad_responses in leaks.items():
+            for bad in bad_responses:
+                with self.subTest(path=path, response=bad), patch.object(smoke,'Client') as client, patch.object(smoke.time,'sleep'), contextlib.redirect_stdout(io.StringIO()):
+                    client.return_value.request.side_effect=lambda p,data=None,csrf=None,bad=bad,path=path: bad if p==path else self.responses(p)
+                    with self.assertRaisesRegex(RuntimeError,'Smoke check failed: '+path):
+                        smoke.check('https://example.test',{})
+
+    def test_new_checks_also_hold_for_a_rollback_image_without_the_public_route(self):
+        # An older web image has no rewrite for the public path, so Next.js answers with
+        # its own HTML 404 page (observed against a real local build for an unknown path).
+        def older(path,data=None,csrf=None):
+            if path.startswith('/api/v1/public/'): return 404,b'<!DOCTYPE html><html lang="en"><head><title>404: This page could not be found.</title></head></html>'
+            return self.responses(path)
+        with patch.object(smoke,'Client') as client, contextlib.redirect_stdout(io.StringIO()):
+            client.return_value.request.side_effect=older
+            smoke.check('https://example.test',{})
 
     def test_rejects_insecure_or_credentialed_origin_before_network(self):
         for origin in ('http://example.test','https://user:secret@example.test','https://example.test/path','https://example.test?query=1'):
@@ -47,7 +78,7 @@ class SmokeTests(unittest.TestCase):
         def response(path,data=None,csrf=None):
             if path=='/api/v1/auth/login': return 200,b'{"csrfToken":"test-csrf","user":{"role":"HOST"}}'
             if path=='/api/v1/auth/logout': return 204,b''
-            if path=='/api/v1/auth/me' and client.return_value.request.call_count>4: return 500,b'{}'
+            if path=='/api/v1/auth/me' and client.return_value.request.call_count>self.ANON: return 500,b'{}'
             return self.responses(path,data,csrf)
         with patch.object(smoke,'Client') as client, contextlib.redirect_stdout(io.StringIO()):
             client.return_value.request.side_effect=response
@@ -78,7 +109,7 @@ class SmokeTests(unittest.TestCase):
                     if path=='/api/v1/auth/login':
                         return 200,b'{"csrfToken":"test-csrf","user":{"role":"HOST"}}'
                     if path=='/api/v1/auth/logout': return 204,b''
-                    if path=='/api/v1/auth/me' and client.return_value.request.call_count>4:
+                    if path=='/api/v1/auth/me' and client.return_value.request.call_count>self.ANON:
                         return 200,payload
                     return self.responses(path,data,csrf)
                 client.return_value.request.side_effect=response
@@ -97,7 +128,7 @@ class SmokeTests(unittest.TestCase):
                     if path=='/api/v1/auth/login':
                         return 200,b'{"csrfToken":"test-csrf"}'
                     if path=='/api/v1/auth/logout': return 204,b''
-                    if path=='/api/v1/auth/me' and client.return_value.request.call_count>4:
+                    if path=='/api/v1/auth/me' and client.return_value.request.call_count>self.ANON:
                         return 200,json.dumps({'user':{'role':role}}).encode()
                     return self.responses(path,data,csrf)
                 client.return_value.request.side_effect=response

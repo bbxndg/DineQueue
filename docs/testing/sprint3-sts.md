@@ -58,7 +58,7 @@ Feat 3 executes these cases in the working tree on `feat3/sprint3-queues-custome
 |---|---|---|---|
 | P01 | 08 | API/DB: unknown/disabled/enabled slug; malformed slug; duplicate settings slug | Unknown/disabled404, malformed400; enabled exact public DTO; duplicate slug409 |
 | P02 | 08 | API/security: all public success/error response keys and page/source; Customer/ordinary Host attempts enablement | No IDs/names/emails/notes/timestamps/session data; writes require scoped config+queue grants and Origin/CSRF |
-| P03 | 08 | Browser: call then complete/no-show, hidden/visible, read failure | Code/status updates then clears; visible polling single-flight; unavailable shown on failure rather than stale current call |
+| P03 | 08 | Browser: call then complete/no-show, hidden/visible, read failure | Called/latest and join-ordered waiting code/status update; terminal tickets clear; visible polling single-flight; unavailable shown on failure rather than stale current call |
 
 P01–P03 were executed locally on uncommitted changes over `e91917e`; see [public display results](sprint3-public-display-results.md). They are not results for a committed or deployed SHA.
 

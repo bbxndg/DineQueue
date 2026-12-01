@@ -59,7 +59,7 @@ export function DisplaySettingsForm({ queueId, initial, csrfToken }: { queueId: 
       <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} className="h-5 w-5" />
       Show the public now-serving display
     </label>
-    <p className="text-sm">The public display shows only the ticket codes currently being called. No names or other details are shown.</p>
+    <p className="text-sm">The public display shows called and waiting ticket codes. No names or other details are shown.</p>
     <div className="flex flex-wrap items-center gap-4">
       <button disabled={busy} className="min-h-11 rounded-lg bg-wine px-5 font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save display settings'}</button>
       <button type="button" disabled={busy} onClick={() => router.refresh()} className="action-button-secondary">Reload</button>

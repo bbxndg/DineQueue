@@ -72,7 +72,7 @@ test('P01/P02 Host settings: default off, enable with confirmation of state, per
     // Public page: anonymous, exact DTO, no private values in API or rendered source.
     const api = await publicPage.request.get(`/api/v1/public/displays/${slug}/now-serving`);
     expect(api.status()).toBe(200);
-    expect(await api.json()).toEqual({ tickets: [] });
+    expect(await api.json()).toEqual({ tickets: [], waiting: [] });
     expect(api.headers()['cache-control']).toContain('no-store');
     expect(api.headers()['set-cookie']).toBeUndefined();
     const source = await (await publicPage.request.get(`/public/now-serving/${slug}`)).text();
@@ -102,15 +102,17 @@ test('P03 lifecycle propagation, visible-only single-flight polling, failure cle
     const cookieHeaders: (string | undefined)[] = [];
     page.on('request', r => { if (r.url().includes('/api/v1/public/')) cookieHeaders.push(r.headers()['cookie']); });
     await page.goto(`/public/now-serving/${slug}`);
-    await expect(page.getByTestId('now-serving')).toHaveText('No ticket is being called right now.', AUTO);
+    await expect(page.getByTestId('now-serving')).toContainText('No ticket is being called right now.', AUTO);
 
     // Call appears without reload; completion clears it.
     const first = await join(f.customer, f.queue);
+    await expect(page.getByTestId('waiting-code')).toHaveText([first.ticketCode], AUTO);
     await setReady(f.customer, first.id, true);
     await hostPost(f.host, f.queue, '/call-next');
     await expect(page.getByTestId('called-code')).toHaveText([first.ticketCode], AUTO);
+    await expect(page.getByTestId('waiting-code')).toHaveCount(0);
     await hostPost(f.host, f.queue, `/entries/${first.id}/complete`);
-    await expect(page.getByTestId('now-serving')).toHaveText('No ticket is being called right now.', AUTO);
+    await expect(page.getByTestId('now-serving')).toContainText('No ticket is being called right now.', AUTO);
 
     // A no-show also clears it.
     const second = await join(f.customer, f.queue);
@@ -118,7 +120,7 @@ test('P03 lifecycle propagation, visible-only single-flight polling, failure cle
     await hostPost(f.host, f.queue, '/call-next');
     await expect(page.getByTestId('called-code')).toHaveText([second.ticketCode], AUTO);
     sql(`UPDATE queue_entries SET status='NO_SHOW',no_show_at=called_at,no_show_by=called_by,no_show_reason='CUSTOMER_ABSENT',version=version+1 WHERE id='${second.id}';`);
-    await expect(page.getByTestId('now-serving')).toHaveText('No ticket is being called right now.', AUTO);
+    await expect(page.getByTestId('now-serving')).toContainText('No ticket is being called right now.', AUTO);
     expect(await calledCodes(page)).toEqual([]);
 
     // Hidden: no reads. Visible again: immediate read.

@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { combinationProblem } from '@/lib/table-combination';
+import { TableCombinationGuide } from '@/components/table-combination-guide';
+import { FloorMap } from '@/components/floor-map';
 import { SeatingAssignments } from '@/components/seating-controls';
 import { MatchingPreview } from '@/components/matching-preview';
 import { LiveStatus } from '@/components/live-refresh';
@@ -29,6 +32,7 @@ export function FloorBoard({ queueId, initial, renderedAt, csrfToken }: { queueI
   const zone = floor?.zones.find(z => z.id === zoneId) ?? floor?.zones[0];
   // A changed snapshot cannot retain an unavailable/deactivated selection.
   const chosen = zone?.isActive ? zone.tables.filter(t => selected.some(s => s.id === t.id && s.version === t.version) && t.status === 'AVAILABLE') : [];
+  const problem = combinationProblem(chosen, zone);
   const selectionChanged = chosen.length !== selected.length;
 
   function select(table: FloorTable) {
@@ -68,7 +72,7 @@ export function FloorBoard({ queueId, initial, renderedAt, csrfToken }: { queueI
 
   return <section className="mt-8 grid min-w-0 grid-cols-1 gap-6 [overflow-wrap:anywhere]" aria-label="Restaurant floor">
     <div>
-      <button onClick={refresh} disabled={manual} className="min-h-11 font-semibold text-wine underline disabled:opacity-60">{manual ? 'Refreshing…' : 'Refresh floor'}</button>
+      <button onClick={refresh} disabled={manual} className="action-button-secondary">{manual ? 'Refreshing…' : 'Refresh floor'}</button>
       <LiveStatus updatedAt={live.updatedAt} renderedAt={renderedAt} failure={live.failure} />
     </div>
     {!floor ? <p role="status">{live.failure ? 'Floor could not be loaded. Retry using Refresh floor.' : 'Loading floor…'}</p> : <>
@@ -90,21 +94,13 @@ export function FloorBoard({ queueId, initial, renderedAt, csrfToken }: { queueI
         <h2 className="text-2xl font-semibold">{zone.name}</h2>
         {!zone.isActive && <p>This zone is inactive. Its tables cannot be selected.</p>}
         <p className="text-sm">Select up to 3 available tables in this zone. The preview finds the oldest ready party that fits your selected connected tables.</p>
-        {view === 'map' && <div className="relative h-72 rounded-2xl border border-wine/20 bg-white" aria-label={`${zone.name} table map`}>
-          <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            {zone.connections.map(edge => {
-              const a = zone.tables.find(t => t.id === edge.tableIds[0])!;
-              const b = zone.tables.find(t => t.id === edge.tableIds[1])!;
-              return <line key={edge.tableIds.join(':')} x1={a.positionX} y1={a.positionY} x2={b.positionX} y2={b.positionY} stroke="#8b7272" strokeWidth="0.7" strokeDasharray="2 1" />;
-            })}
-          </svg>
-          {zone.tables.map(table => <button key={table.id} aria-label={`${table.code}, ${table.capacity} seats, ${label(table.status)}`} aria-pressed={chosen.some(t => t.id === table.id)}
-            disabled={writing || !zone.isActive || table.status !== 'AVAILABLE'} onClick={() => select(table)}
-            style={{ left: `clamp(48px, ${table.positionX}%, calc(100% - 48px))`, top: `clamp(54px, ${table.positionY}%, calc(100% - 54px))` }}
-            className="absolute grid min-h-24 w-24 -translate-x-1/2 -translate-y-1/2 content-center rounded-xl border border-wine/40 bg-paper p-2 text-sm shadow-sm aria-pressed:bg-wine aria-pressed:text-white disabled:bg-gray-100 disabled:text-gray-600 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wine">
-            <strong className="text-lg">{table.code}</strong><span>{table.capacity} seats</span><span className="capitalize">{label(table.status)}</span>
-          </button>)}
+        <div className="flex flex-wrap items-center gap-3"><TableCombinationGuide /></div>
+        {problem && <div role="alert" aria-labelledby="combination-warning-title" className="sticky top-3 z-10 rounded-xl border-2 border-amber-600 bg-amber-50 p-4 text-amber-950 shadow-md">
+          <h3 id="combination-warning-title" className="text-lg font-bold">These tables cannot be combined</h3>
+          <p className="mt-1">{problem}</p>
+          <button type="button" className="action-button-secondary mt-3" onClick={() => { setSelected([]); setNotice(''); }}>Clear selected tables</button>
         </div>}
+        {view === 'map' && <FloorMap key={zone.id} zone={zone} chosen={chosen} writing={writing} select={select} showList={() => setView('list')} />}
         {view === 'list' && <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label={`${zone.name} table list`}>
           {zone.tables.map(table => <li key={table.id} className="rounded-xl border border-wine/20 bg-white p-4">
             <h3 className="font-semibold">{table.code} · {table.capacity} seats</h3>
@@ -113,18 +109,13 @@ export function FloorBoard({ queueId, initial, renderedAt, csrfToken }: { queueI
           </li>)}
         </ul>}
         {zone.tables.length === 0 && <p>No tables configured in this zone.</p>}
-        <div className="rounded-xl border border-wine/20 p-4">
-          <h3 className="font-semibold">Approved connections</h3>
-          <p>{zone.connections.map(edge => edge.tableIds.map(id => zone.tables.find(t => t.id === id)!.code).sort().join(' + ')).sort().join('; ') || 'None. Tables in this zone cannot be combined.'}</p>
-          <p className="mt-2 text-sm">Positions are for display only. The approved connections above define adjacency.</p>
-        </div>
         <div className="rounded-xl border border-wine/20 p-4" aria-label="Selected tables">
           <h3 className="font-semibold">Selected tables</h3>
           <p>{chosen.length ? `${chosen.map(t => t.code).join(' + ')} · ${chosen.reduce((n, t) => n + t.capacity, 0)} seats total` : 'No tables selected.'}</p>
-          {chosen.length > 0 && <button className="min-h-11 font-semibold text-wine underline" onClick={() => { setSelected([]); setNotice(''); }}>Clear selection</button>}
+          {chosen.length > 0 && <button className="action-button-secondary" onClick={() => { setSelected([]); setNotice(''); }}>Clear selection</button>}
           {selectionChanged && <p role="status">Inventory changed. Unavailable tables were removed from the selection.</p>}
           {notice && <p role="status">{notice}</p>}
-          <MatchingPreview queueId={queueId} floor={floor} tables={chosen} stale={Boolean(live.failure) || selectionChanged} disabled={writing} mutate={mutate} />
+          <MatchingPreview blockedReason={problem} queueId={queueId} floor={floor} tables={chosen} stale={Boolean(live.failure) || selectionChanged} disabled={writing} mutate={mutate} />
         </div>
       </>}
       <p className="text-sm">Table states: {tableStates.map(label).join(' · ')}.</p>

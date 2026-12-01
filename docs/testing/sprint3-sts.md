@@ -86,6 +86,8 @@ Feat 5 executes F01–F08 in the working tree on `feat5/sprint3-floor-setup` ove
 | G03 | 10 | Manual/browser:360px and1280px, keyboard-only labels/focus, empty/error/conflict and non-color status | Main journeys usable with readable labels, no clipped required action or color-only information; record observations |
 | G04 | 10 | Reviewed release/deployment public smoke and same-DB app restart | Exact SHA/revision/digests/CI/run URLs; authorized synthetic workflows persist and denial works; no destructive load/reset on public DB |
 
+G01–G03 were executed locally on integrated `d960f3f` (G03 and the final browser run with test-only changes); G04 is NOT RUN pending an authorized release and deployment. See [quality/release results](sprint3-quality-release-results.md).
+
 ## Execution record to complete during implementation
 
 For each executed case record test ID/name, command or manual steps, ICT timestamp, tested full SHA, environment/DB fixture identifier, expected/actual result, exit code and log/CI link. RED/GREEN records must identify the pre-change and changed commits. Screenshots must retain their real URL/environment and no credential values. A deployment alone is not authenticated acceptance. Mark a case PASS only after its expected result is observed; record FAIL/BLOCKED/NOT RUN and defect/retest issue otherwise. Teammate approval and final acceptance are separate from a passing test run.

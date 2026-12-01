@@ -106,6 +106,17 @@ export function nextKey(prefix: 'zone' | 'table', draft: Draft) {
 
 const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
+/** A suggested position only; it never implies an approved connection. */
+export function nextTablePosition(draft: Draft, zoneRef: string) {
+  const tables = draft.tables.filter(t => t.zoneRef === zoneRef);
+  const axis = [50, 0, 100, 25, 75];
+  const candidates = axis.flatMap(positionY => axis.map(positionX => ({ positionX, positionY })));
+  if (!tables.length) return candidates[0];
+  const clearance = (point: typeof candidates[number]) => Math.min(...tables.map(t =>
+    (point.positionX - t.positionX) ** 2 + (point.positionY - t.positionY) ** 2));
+  return candidates.reduce((best, point) => clearance(point) > clearance(best) ? point : best);
+}
+
 /** Client preview of the server's rules; the server remains authoritative. */
 export function draftProblems(draft: Draft, cfg: FloorConfiguration): string[] {
   const problems: string[] = [];

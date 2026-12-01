@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseConfiguration, draftFrom, toRequest, isDirty, draftProblems, rebaseDraft, describeChanges, nextKey, pairPreview } from '../src/lib/floor-setup.ts';
+import { parseConfiguration, draftFrom, toRequest, isDirty, draftProblems, rebaseDraft, describeChanges, nextKey, nextTablePosition, pairPreview } from '../src/lib/floor-setup.ts';
 
 const config = () => ({
   restaurantId: 'r1', restaurantName: 'Bistro', timezone: 'Asia/Bangkok', layoutVersion: 4,
@@ -109,4 +109,22 @@ test('F-19 label limits count Unicode code points like the API', () => {
   const problems = draftProblems(draft, cfg).join('\n');
   assert.match(problems, /Every zone needs a name of 1–100 characters/);
   assert.match(problems, /Every table needs a code of 1–20 characters/);
+});
+
+
+test('F-19 suggested positions use free space in the selected zone without changing saved rows', () => {
+  const draft = draftFrom(config());
+  const before = JSON.stringify(draft);
+  const point = nextTablePosition(draft, 'z1');
+  assert.equal(JSON.stringify(draft), before);
+  assert.ok(point.positionX >= 0 && point.positionX <= 100);
+  assert.ok(point.positionY >= 0 && point.positionY <= 100);
+  assert.ok(draft.tables.filter(t => t.zoneRef === 'z1').every(t => t.positionX !== point.positionX || t.positionY !== point.positionY));
+  assert.deepEqual(nextTablePosition(draft, 'empty-zone'), { positionX: 50, positionY: 50 });
+  const empty = { ...draft, tables: [] };
+  const first = nextTablePosition(empty, 'z1');
+  empty.tables.push({ ...draft.tables[0], ...first });
+  const second = nextTablePosition(empty, 'z1');
+  assert.notDeepEqual(first, second);
+  assert.equal(empty.connections.length, draft.connections.length);
 });

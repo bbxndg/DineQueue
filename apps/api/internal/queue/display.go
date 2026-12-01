@@ -12,6 +12,7 @@ import (
 
 	"dinequeue.local/api/internal/auth"
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
@@ -192,7 +193,16 @@ func (s *Service) UpdateDisplaySettings(ctx context.Context, u auth.User, q stri
 			return err
 		}
 		out, err = r.displaySettings(ctx, q, false)
-		return err
+		if err != nil {
+			return err
+		}
+		// Append-only audit in the same transaction (review #78): who changed what.
+		var enabledBefore *bool
+		if current.Version > 0 {
+			enabledBefore = &current.Enabled
+		}
+		return tx.Exec(`INSERT INTO queue_display_audit(id,queue_id,actor_id,version,enabled_before,slug_before,enabled_after,slug_after)
+ VALUES (?,?,?,?,?,?,?,?)`, uuid.NewString(), q, u.ID, out.Version, enabledBefore, current.Slug, out.Enabled, *out.Slug).Error
 	})
 	if err != nil {
 		return DisplaySettingsView{}, err
@@ -231,8 +241,9 @@ func (s *Service) NowServing(ctx context.Context, slug string) (PublicNowServing
 }
 
 func (h *HTTP) registerPublic(router fiber.Router) {
-	// No Authenticate: public, cookie-independent. The same deadline applies.
-	public := router.Group("/api/v1/public", deadline)
+	// No Authenticate: public, cookie-independent. The same deadline applies, plus
+	// a per-IP limit because this is the only unauthenticated database read.
+	public := router.Group("/api/v1/public", h.public.middleware, deadline)
 	public.Get("/displays/:slug/now-serving", h.nowServing)
 }
 

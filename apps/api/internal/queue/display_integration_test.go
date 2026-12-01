@@ -340,3 +340,88 @@ func TestF12DisplaySettingsConcurrentWriters(t *testing.T) {
 		t.Fatal("expected exactly one committed version")
 	}
 }
+
+// Review #78 (1): every accepted settings change appends an audit row in the same
+// transaction; rejected writes add none; the audit is append-only and an audit
+// failure rolls the settings change back.
+func TestF12DisplaySettingsAudit(t *testing.T) {
+	f := setup(t)
+	token := displayHost(t, f)
+	if r := putDisplay(t, f, auth.DemoQueueID, token, displayBody(0, false, "audit-door"), true); r.status != 200 {
+		t.Fatalf("first %d %s", r.status, r.body)
+	}
+	if r := putDisplay(t, f, auth.DemoQueueID, token, displayBody(1, true, "audit-door-2"), true); r.status != 200 {
+		t.Fatalf("second %d %s", r.status, r.body)
+	}
+	// Rejected writes: stale, invalid, missing CSRF.
+	putDisplay(t, f, auth.DemoQueueID, token, displayBody(1, false, "audit-door-3"), true)
+	putDisplay(t, f, auth.DemoQueueID, token, `{}`, true)
+	putDisplay(t, f, auth.DemoQueueID, token, displayBody(2, false, "audit-door-3"), false)
+	type row struct {
+		ActorID       string
+		Version       int64
+		EnabledBefore *bool
+		SlugBefore    *string
+		EnabledAfter  bool
+		SlugAfter     string
+	}
+	var rows []row
+	if err := f.db.Raw("SELECT actor_id,version,enabled_before,slug_before,enabled_after,slug_after FROM queue_display_audit WHERE queue_id=? ORDER BY version", auth.DemoQueueID).Scan(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("audit rows %+v", rows)
+	}
+	first, second := rows[0], rows[1]
+	if first.ActorID != host || first.Version != 1 || first.EnabledBefore != nil || first.SlugBefore != nil || first.EnabledAfter || first.SlugAfter != "audit-door" {
+		t.Fatalf("first audit %+v", first)
+	}
+	if second.Version != 2 || second.EnabledBefore == nil || *second.EnabledBefore || *second.SlugBefore != "audit-door" || !second.EnabledAfter || second.SlugAfter != "audit-door-2" {
+		t.Fatalf("second audit %+v", second)
+	}
+	if err := f.db.Exec("UPDATE queue_display_audit SET slug_after='tampered'").Error; err == nil {
+		t.Fatal("audit must be append-only")
+	}
+	// Injected audit failure: generic 500 and no settings change.
+	if err := f.db.Exec(`CREATE FUNCTION reject_display_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected test failure'; END $$; CREATE TRIGGER reject_display_audit BEFORE INSERT ON queue_display_audit FOR EACH ROW EXECUTE FUNCTION reject_display_audit()`).Error; err != nil {
+		t.Fatal(err)
+	}
+	r := putDisplay(t, f, auth.DemoQueueID, token, displayBody(2, false, "audit-door-4"), true)
+	if r.status != 500 || strings.Contains(string(r.body), "injected") {
+		t.Fatalf("audit failure %d %s", r.status, r.body)
+	}
+	if n := countSQL(t, f, "SELECT count(*) FROM queue_display_settings WHERE queue_id=? AND version=2 AND enabled AND slug='audit-door-2'", auth.DemoQueueID); n != 1 {
+		t.Fatal("audit failure must roll back the settings change")
+	}
+}
+
+// Review #78 (2): the public read is rate limited per client IP (120/min) with a
+// 429 in the normal envelope; protected routes are unaffected.
+func TestF12PublicReadRateLimit(t *testing.T) {
+	f := setup(t)
+	token := displayHost(t, f)
+	if r := putDisplay(t, f, auth.DemoQueueID, token, displayBody(0, true, "busy-door"), true); r.status != 200 {
+		t.Fatalf("enable %d", r.status)
+	}
+	for i := 0; i < 120; i++ {
+		if r := publicDisplay(t, f, "busy-door", ""); r.status != 200 {
+			t.Fatalf("request %d: %d", i+1, r.status)
+		}
+	}
+	r := publicDisplay(t, f, "busy-door", "")
+	if r.status != 429 || r.headers.Get("Retry-After") == "" {
+		t.Fatalf("over limit %d %v", r.status, r.headers)
+	}
+	keys := map[string]bool{}
+	keysOf(t, r.json(t), "", keys)
+	if fmt.Sprint(sortedKeys(keys)) != "[error error.code error.message error.requestId]" || r.json(t)["error"].(map[string]any)["code"] != "RATE_LIMITED" {
+		t.Fatalf("429 body %s", r.body)
+	}
+	// Malformed and unknown slugs count too, so enumeration is bounded as well.
+	if r := publicDisplay(t, f, "other-door", ""); r.status != 429 {
+		t.Fatalf("unknown slug over limit %d", r.status)
+	}
+	if r := doRaw(t, f, "GET", hostPath(auth.DemoQueueID, "/display-settings"), "", nil, token); r.status != 200 {
+		t.Fatalf("protected route limited %d", r.status)
+	}
+}

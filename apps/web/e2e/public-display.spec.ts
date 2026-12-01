@@ -11,7 +11,7 @@ function grantAndCleanup(f: Fixture, cleanup: (() => Promise<void>)[]) {
   // Test fixture only: in real use the operator CLI is the only grant writer.
   sql(`INSERT INTO restaurant_configuration_grants(restaurant_id,user_id) VALUES ('${RESTAURANT}','${f.host.userId}');`);
   // Pushed last, so it runs first: settings reference the queue and the Host.
-  cleanup.push(async () => sql(`DELETE FROM queue_display_settings WHERE queue_id='${f.queue}';`));
+  cleanup.push(async () => sql(`BEGIN; DELETE FROM queue_display_audit WHERE queue_id='${f.queue}'; DELETE FROM queue_display_settings WHERE queue_id='${f.queue}'; COMMIT;`));
 }
 
 async function enableDisplay(f: Fixture, slug: string) {

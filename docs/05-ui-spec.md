@@ -7,10 +7,14 @@
 ## 1. UI principles
 
 - Restaurant feel: warm burgundy (#6C1728), off-white (#FCF9F6), clear green/amber/red statuses; color **plus label**, never color alone.
-- Touch-friendly customer actions; desktop table/list scanning for Host.
+- Touch-friendly customer actions; desktop table/list scanning for Host. In SEATING mode the Host board offers Choose tables & call with a scoped link to the floor and an explanation of Call & Hold; manual Call next remains available only in MANUAL mode. Host navigation uses light neutral button styling with destination icons and a separated navigation group; the primary operational action keeps filled burgundy styling. Customer navigation retains filled burgundy buttons. Secondary actions such as Refresh and Cancel use outlined buttons. Both have at least 44px height and visible keyboard focus, wrap on narrow screens, and retain native link/button semantics.
 - Loading/empty/success/error messages for every API operation; disable Submit while mutation is pending.
 - Never display other customers' names or private IDs in a public queue/status screen.
 - All forms have associated labels and inline validation; actionable error messages rather than raw server stack traces.
+
+### Customer visual treatment
+
+Customer Home, Join and the My Ticket/history shell use a desktop two-column layout with a decorative DineQueue dining illustration on the right. The inline SVG uses brand colors, with gentle CSS ticket/steam animation and a static reduced-motion variant. The panel contains no live ticket number, availability or wait estimate. It is hidden below the desktop breakpoint so mobile queue controls retain the full content width. Host pages do not use this decoration.
 
 ## 2. Sitemap / user journeys
 
@@ -132,8 +136,13 @@ Detailed states, routes, dialogs, accessible floor fallback, semantics of each a
 
 [The S3 UI/API/data contract](features/sprint3-ui-api-data.md) refines P-07/P-08 and adds Customer `/my-queue/history`, owned position/estimate text, and configuration-granted `/host/floor/setup?restaurantId=...`. P-08 becomes `/public/now-serving/{slug}` with explicit enablement and ticket-code/status-only responses. F-12 remains in the proposed retained scope; there is no approved deferral.
 
-Floor setup uses accessible typed forms/lists and an explicit connection picker; no automatic adjacency or mandatory drag-and-drop. Save Layout and Enable Seating are separate confirmations. Every protected screen handles loading/empty/retry/expiry/denial, preserves safe stale data only with a notice, and ignores superseded requests. The contract specifies conflict reconciliation and exact permissions. New screens remain planned until actual implementation and browser evidence are recorded.
+Floor setup includes a visual zone map with pointer/touch dragging, optional 5% grid snapping and arrow-key movement (Shift for larger steps). Moves change only the unsaved draft until Save layout. Escape/pointer cancellation restores the pre-drag draft position. Selecting a table highlights it; Edit table details focuses its form. Typed X/Y inputs remain under Advanced position. Existing typed forms/lists and explicit connection approval remain available; moving never creates adjacency. Save Layout and Enable Seating are separate confirmations. Every protected screen handles loading/empty/retry/expiry/denial, preserves safe stale data only with a notice, and ignores superseded requests. The contract specifies conflict reconciliation and exact permissions. New screens remain planned until actual implementation and browser evidence are recorded.
 
 ## Sprint 3 Feat 4 implemented screens
 
 `/host/history` and `/host/analytics` provide granted queue selection, restaurant-local From/To (at most 31 inclusive dates), zone filters and explicit Apply/Reset. History supports Load more. Analytics separates waitlist completion from checkout and displays duration units, samples/exclusions, no-show numerator/denominator and coverage limits. Failed reloads label the last successful result; changed filters clear it; authorization denial clears private results. [Verification](testing/sprint3-operations-results.md) records local execution; public display and floor setup remain separate features.
+
+
+### Floor combination guidance
+
+The Host floor provides an on-demand Note: Combining tables dialog with diagrams for connected pairs, L groups, disconnected tables and disallowed straight triples. Invalid selections show a prominent sticky warning near the map/list with Clear selected tables; valid or empty selections show no warning. Client validation uses the selected subgraph only (an unselected intermediate table never bridges a gap) and the current straight-triple policy. Invalid selections do not offer Call & Hold or issue a matching request; API validation remains authoritative. Escape/Close dismiss the guide and native dialog focus returns to its trigger.

@@ -46,6 +46,7 @@ async function addTable(page: Page, code: string, zone: string, seats: number, x
   await row.getByRole('textbox', { name: /^Code for / }).fill(code);
   await table(page, code).getByRole('combobox', { name: `Zone for ${code}` }).selectOption({ label: zone });
   await table(page, code).getByRole('spinbutton', { name: `Seats for ${code}` }).fill(String(seats));
+  await table(page, code).getByText('Advanced position', { exact: true }).click();
   await table(page, code).getByRole('spinbutton', { name: `Position X for ${code}` }).fill(String(x));
 }
 
@@ -65,7 +66,7 @@ async function buildPairLayout(page: Page, s: Setup) {
   await page.getByRole('button', { name: 'Approve connection', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'T4 + T5 approved' })).toBeChecked();
   await page.getByRole('button', { name: 'Save layout', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Layout saved as version 2; 5 new items created. Seating was not changed.');
+  await expect(page.getByRole('status').first()).toContainText('Layout saved as version 2; 5 new items created. Seating was not changed.');
 }
 
 test('F19 web setup creates the approved T4(6)+T5(4) pair, persists across an API restart and needs separate activation', async ({ browser }) => {
@@ -104,7 +105,7 @@ test('F19 web setup creates the approved T4(6)+T5(4) pair, persists across an AP
     await page.getByRole('button', { name: 'Enable seating for Setup walk-in…', exact: true }).click();
     await page.screenshot({ path: '/tmp/dq-s3-feat5-evidence/activation-confirmation.png' });
     await dialog.getByRole('button', { name: 'Enable seating', exact: true }).click();
-    await expect(page.getByRole('status')).toHaveText('Seating is now enabled for Setup walk-in.');
+    await expect(page.getByRole('status').first()).toHaveText('Seating is now enabled for Setup walk-in.');
     await expect(page.getByText('Setup walk-in: seating enabled')).toBeVisible();
 
     const customer = await addUser(browser, 'CUSTOMER', s.cleanup);
@@ -153,10 +154,11 @@ test('F19 stale save keeps local edits for explicit reconciliation and unsaved c
     await expect(page.getByRole('button', { name: 'Save layout', exact: true })).toBeDisabled();
     await page.screenshot({ path: '/tmp/dq-s3-feat5-evidence/stale-reconciliation.png', fullPage: true });
     await stale.getByRole('button', { name: 'Reapply my edits to version 3', exact: true }).click();
+    await table(page, 'T7').getByText('Advanced position', { exact: true }).click();
     await expect(table(page, 'T7').getByRole('spinbutton', { name: 'Position X for T7' })).toHaveValue('77');
     await expect(table(page, 'T5').getByRole('spinbutton', { name: 'Seats for T5' })).toHaveValue('3');
     await page.getByRole('button', { name: 'Save layout', exact: true }).click();
-    await expect(page.getByRole('status')).toContainText('Layout saved as version 4');
+    await expect(page.getByRole('status').first()).toContainText('Layout saved as version 4');
     const saved = await (await page.request.get(`/api/v1/host/restaurants/${s.restaurant}/floor-configuration`)).json();
     expect(saved.tables.find((t: { code: string }) => t.code === 'T5').capacity).toBe(3);
     expect(saved.tables.find((t: { code: string }) => t.code === 'T7').positionX).toBe(77);
@@ -170,6 +172,7 @@ test('F19 busy tables explain restrictions in the UI and the server refuses dest
     sql(`UPDATE dining_tables SET status='OCCUPIED' WHERE restaurant_id='${s.restaurant}' AND code='T4'`);
     await page.reload();
     const t4 = table(page, 'T4');
+    await t4.getByText('Advanced position', { exact: true }).click();
     await expect(t4).toContainText('Busy (occupied): only the position can change until it is released.');
     await expect(t4.getByRole('spinbutton', { name: 'Seats for T4' })).toBeDisabled();
     await expect(t4.getByRole('checkbox', { name: 'T4 in service' })).toBeDisabled();
@@ -180,7 +183,7 @@ test('F19 busy tables explain restrictions in the UI and the server refuses dest
     await page.getByRole('checkbox', { name: 'T4 + T5 approved' }).check();
     await t4.getByRole('spinbutton', { name: 'Position X for T4' }).fill('44');
     await page.getByRole('button', { name: 'Save layout', exact: true }).click();
-    await expect(page.getByRole('status')).toContainText('Layout saved as version 3');
+    await expect(page.getByRole('status').first()).toContainText('Layout saved as version 3');
     // Hiding a control is not authorization: a direct capacity edit is refused.
     const cfg = await (await page.request.get(`/api/v1/host/restaurants/${s.restaurant}/floor-configuration`)).json();
     const body = {

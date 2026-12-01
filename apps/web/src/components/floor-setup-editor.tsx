@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FloorLayoutEditor } from '@/components/floor-layout-editor';
 import { useRouter } from 'next/navigation';
 import {
-  describeChanges, draftFrom, draftProblems, isDirty, isNew, nextKey, pairPreview, parseConfiguration, rebaseDraft, toRequest,
+  describeChanges, draftFrom, draftProblems, isDirty, isNew, nextKey, nextTablePosition, pairPreview, parseConfiguration, rebaseDraft, toRequest,
   type Draft, type DraftConnection, type DraftTable, type FloorConfiguration, type SetupQueue,
 } from '@/lib/floor-setup';
 
@@ -154,11 +155,12 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
     setDraft(retireEdges({ ...next, tables: next.tables.map(t => (idle.has(t.ref) ? { ...t, inService: false } : t)) }, c => c.zoneRef === ref));
   };
   const addZone = () => update(d => ({ ...d, zones: [...d.zones, { ref: nextKey('zone', d), name: '', isActive: true }] }));
-  const addTable = () => update(d => {
-    const zone = d.zones.find(z => z.isActive) ?? d.zones[0];
+  const addTable = (zoneRef?: string) => update(d => {
+    const zone = d.zones.find(z => z.ref === zoneRef) ?? d.zones.find(z => z.isActive) ?? d.zones[0];
     let n = d.tables.length + 1;
     while (d.tables.some(t => t.code.trim().toLowerCase() === `t${n}`)) n++;
-    return { ...d, tables: [...d.tables, { ref: nextKey('table', d), zoneRef: zone?.ref ?? '', code: `T${n}`, capacity: 2, inService: !!zone?.isActive, positionX: 50, positionY: 50 }] };
+    const targetZone = zone?.ref ?? '';
+    return { ...d, tables: [...d.tables, { ref: nextKey('table', d), zoneRef: targetZone, code: `T${n}`, capacity: 2, inService: !!zone?.isActive, ...nextTablePosition(d, targetZone) }] };
   });
   const removeNew = (ref: string) => update(d => ({
     ...d, zones: d.zones.filter(z => z.ref !== ref), tables: d.tables.filter(t => t.ref !== ref),
@@ -255,30 +257,40 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
 
     <section aria-labelledby="tables-heading">
       <h2 id="tables-heading" className="text-2xl font-semibold">Tables</h2>
-      <p className="mt-1 text-sm">Positions only place a table on the map (0–100). They never create connections. Retire a table by taking it out of service; tables are never deleted.</p>
+      <p className="mt-1 text-sm">Arrange tables on the map below, then Save layout. To change names, seats or service status, select a table and choose Edit table details.</p>
+      <FloorLayoutEditor add={addTable} save={save} canSave={!busy && dirty && problems.length === 0 && !stale} draft={draft} disabled={busy || !!stale} move={(ref, positionX, positionY) => setTable(ref, { positionX, positionY })} inspect={ref => {
+        const row = document.getElementById(`setup-table-${ref}`);
+        row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        row?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus({ preventScroll: true });
+      }} />
       <ul className="mt-3 space-y-3">
         {draft.tables.map(t => {
           const current = currentById.get(t.ref);
           const locked = !!current?.busy;
           const label = t.code.trim() || 'new table';
-          return <li key={t.ref} className="rounded border border-ink/20 bg-white p-3" aria-label={`Table ${label}`}>
+          return <li id={`setup-table-${t.ref}`} key={t.ref} className="rounded border border-ink/20 bg-white p-3" aria-label={`Table ${label}`}>
             {locked && <p className="mb-2 text-sm font-semibold">Busy ({current!.status.toLowerCase().replace('_', ' ')}): only the position can change until it is released.</p>}
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label>Code<input className={field} value={t.code} disabled={locked} onChange={e => setTable(t.ref, { code: e.target.value })} aria-label={`Code for ${label}`} /></label>
               <label>Zone<select className={field} value={t.zoneRef} disabled={locked || !!current?.zoneLocked} onChange={e => update(d => retireEdges({ ...d, tables: d.tables.map(v => (v.ref === t.ref ? { ...v, zoneRef: e.target.value } : v)) }, c => c.aRef === t.ref || c.bRef === t.ref))} aria-label={`Zone for ${label}`}>
                 {draft.zones.map(z => <option key={z.ref} value={z.ref}>{zoneName(z.ref)}</option>)}
               </select></label>
               <label>Seats<input className={field} type="number" inputMode="numeric" min={1} max={8} step={1} value={Number.isNaN(t.capacity) ? '' : t.capacity} disabled={locked} onChange={e => setTable(t.ref, { capacity: e.target.value === '' ? NaN : Number(e.target.value) })} aria-label={`Seats for ${label}`} /></label>
-              <label>Position X<input className={field} type="number" min={0} max={100} step="any" value={Number.isNaN(t.positionX) ? '' : t.positionX} onChange={e => setTable(t.ref, { positionX: e.target.value === '' ? NaN : Number(e.target.value) })} aria-label={`Position X for ${label}`} /></label>
-              <label>Position Y<input className={field} type="number" min={0} max={100} step="any" value={Number.isNaN(t.positionY) ? '' : t.positionY} onChange={e => setTable(t.ref, { positionY: e.target.value === '' ? NaN : Number(e.target.value) })} aria-label={`Position Y for ${label}`} /></label>
               <label className="flex min-h-11 items-center gap-2 self-end"><input type="checkbox" className="h-5 w-5" checked={t.inService} disabled={locked} onChange={e => setService(t.ref, e.target.checked)} aria-label={`${label} in service`} />In service</label>
             </div>
+            <details className="mt-3">
+              <summary className="cursor-pointer py-2 text-sm font-semibold text-wine">Advanced position</summary>
+              <div className="grid gap-3 sm:grid-cols-2">
+              <label>Position X<input className={field} type="number" min={0} max={100} step="any" value={Number.isNaN(t.positionX) ? '' : t.positionX} onChange={e => setTable(t.ref, { positionX: e.target.value === '' ? NaN : Number(e.target.value) })} aria-label={`Position X for ${label}`} /></label>
+              <label>Position Y<input className={field} type="number" min={0} max={100} step="any" value={Number.isNaN(t.positionY) ? '' : t.positionY} onChange={e => setTable(t.ref, { positionY: e.target.value === '' ? NaN : Number(e.target.value) })} aria-label={`Position Y for ${label}`} /></label>
+              </div>
+            </details>
             {current?.zoneLocked && !locked && <p className="mt-2 text-sm">Zone is fixed because this table has seating or connection history.</p>}
             {isNew(t.ref) && <button type="button" className={`${button} mt-3`} onClick={() => removeNew(t.ref)}>Remove new table {label}</button>}
           </li>;
         })}
       </ul>
-      <button type="button" className={`${button} mt-3`} onClick={addTable} disabled={!draft.zones.length || draft.tables.length >= 200}>Add table</button>
+      <button type="button" className={`${button} mt-3`} onClick={() => addTable()} disabled={!draft.zones.length || draft.tables.length >= 200}>Add table</button>
     </section>
 
     <section aria-labelledby="connections-heading">

@@ -77,6 +77,8 @@ Requirements: FR-019, NFR-010/013. All roles may read an explicitly enabled disp
 
 Use a dedicated public DTO and page, not a filtered serialization of private Host data. A queue-specific reviewed slug identifies the display URL. Store explicit enablement separately from queue activity. Poll every five seconds while visible with one in-flight read; on an error show unavailable rather than retaining a misleading current call. A response is a snapshot, not push delivery. Definition of Done: P01–P03, response-key allowlist, disabled-state and change propagation checks plus public deployment smoke.
 
+Feat 6 implementation (local, not reviewed or deployed): migration `0011_queue_display_settings.sql`, settings GET/PUT reusing the Feat 5 configuration grant plus the queue grant, the public read and page. See [public display results](../testing/sprint3-public-display-results.md); interface notes are in the UI/API/data contract §4.
+
 ## 8. F-19 Floor Setup & Seating Activation
 
 Requirements: FR-033, BR-015/016/025, NFR-003/005/006/015. Proposed revision: core roles remain CUSTOMER/HOST. A HOST with an explicit restaurant configuration grant may edit that restaurant's floor; an ordinary queue grant alone never permits configuration. This replaces the earlier optional Manager assumption for this feature, subject to teammate review of DEC-042.

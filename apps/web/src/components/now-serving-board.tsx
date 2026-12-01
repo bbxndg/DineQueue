@@ -1,0 +1,49 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { createPoller } from '@/lib/poll-coordinator';
+import { readNowServing, type NowServing } from '@/lib/now-serving';
+
+type View = { kind: 'loading' } | { kind: 'serving'; data: NowServing } | { kind: 'missing' } | { kind: 'unavailable' };
+
+/**
+ * Public now-serving board. Polls every 5 s only while visible, one read in
+ * flight, obsolete reads aborted on hide/unmount, immediate read when visible
+ * again (shared Lab 7 coordinator). Any failure clears the current call and
+ * shows "unavailable" instead of a possibly stale call.
+ */
+export function NowServingBoard({ slug }: { slug: string }) {
+  const [view, setView] = useState<View>({ kind: 'loading' });
+
+  useEffect(() => {
+    const visible = () => document.visibilityState === 'visible';
+    const poller = createPoller<NowServing | null>({
+      read: signal => readNowServing(slug, signal),
+      onData: data => setView(data === null ? { kind: 'missing' } : { kind: 'serving', data }),
+      onFailure: () => setView({ kind: 'unavailable' }),
+      // Not expected (404 is mapped to data); still never keep an old call on screen.
+      onAccessLost: () => setView({ kind: 'missing' }),
+      isVisible: visible,
+    });
+    const onVisibility = () => poller.visibilityChanged();
+    poller.start();
+    void poller.refresh();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => { document.removeEventListener('visibilitychange', onVisibility); poller.stop(); };
+  }, [slug]);
+
+  return <section aria-labelledby="now-serving-heading" className="mt-10">
+    <h1 id="now-serving-heading" className="text-3xl font-semibold sm:text-5xl">Now serving</h1>
+    <div role="status" aria-live="polite" aria-atomic="true" className="mt-8" data-testid="now-serving">
+      {view.kind === 'loading' && <p className="text-xl">Loading…</p>}
+      {view.kind === 'missing' && <p className="text-xl">This display is not available.</p>}
+      {view.kind === 'unavailable' && <p className="text-xl">Display unavailable. Trying again shortly.</p>}
+      {view.kind === 'serving' && (view.data.tickets.length === 0
+        ? <p className="text-xl">No ticket is being called right now.</p>
+        : <ul aria-label="Called tickets" className="grid gap-4">
+          {view.data.tickets.map(t => <li key={t.ticketCode} className="text-6xl font-semibold tracking-tight sm:text-8xl" data-testid="called-code">{t.ticketCode}</li>)}
+        </ul>)}
+    </div>
+    <p className="mt-10 text-sm">Please wait for your ticket number to appear.</p>
+  </section>;
+}

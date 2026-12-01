@@ -319,3 +319,15 @@ Mean exclusions and endpoint cohorts are specified in [interfaces](features/spri
 - Web activation shares the CLI rules through `activateLockedQueue`. An already-SEATING queue is a no-op before version validation. Error codes added: `STALE_LAYOUT`, `TABLE_BUSY`, `HISTORY_PROTECTED`, `FLOOR_NOT_READY`; a CALLED ticket reuses `CALL_IN_PROGRESS`.
 
 Details: [interfaces](features/sprint3-ui-api-data.md#feat-5-implementation-details--30-november-2026); evidence: [results](testing/sprint3-floor-setup-results.md). No teammate approval is asserted here. History currently resolves retained table codes; future renames require historical-label preservation before that editor is released. Local checks and the Issue-creation integration permission failure are recorded in [results](testing/sprint3-operations-results.md). No teammate approval is asserted here.
+
+## DEC-047 — Feat 6 public display implementation details (F-12), 1 December 2026 — pending team review
+
+Status: **PROPOSED; implemented locally on `feat6/sprint3-public-display`, uncommitted and not reviewed**.
+
+- Permission reuses Feat 5: settings reads and writes need the queue grant and the restaurant configuration grant (`hasConfigurationGrant`), plus CSRF/Origin for writes. No new permission model or grant route.
+- Settings live in `queue_display_settings` (migration 0011): one row per queue, globally unique slug, `enabled`, `version`, `updated_by/updated_at`. No row = disabled. Writes lock the queue row, share-lock the grant, and check `expectedVersion` (0 for the first write).
+- An added `GET /host/queues/{queueId}/display-settings` returns `{enabled, slug, version}` so the UI can show the current version; the contract listed only PUT.
+- UUID-shaped slugs are rejected so no display can be addressed by a private ID.
+- The public route has no authentication middleware, keeps the existing 5 s deadline, and returns only `{tickets:[{ticketCode,status:"CALLED"}]}`. The page fetches cookie-free and treats 404 as "not available" while continuing to poll.
+- Settings changes are not written to `floor_configuration_audit` (its `action` CHECK allows only layout/activation). After review on PR #78, migration `0012_queue_display_audit.sql` adds a separate append-only `queue_display_audit` (actor, version, before/after enabled and slug), written in the same transaction as each accepted change.
+- After review on PR #78, `/api/v1/public/*` has a per-IP limit of 120 requests/minute (429 `RATE_LIMITED` with `Retry-After`, fail-closed at 10,000 tracked IPs), mirroring the login limiter. **Open deployment decision:** the API trusts no proxy header, so behind the Next.js rewrite every browser shares the Next server's IP and the limit becomes one shared budget (about ten 5 s kiosks). The existing login limiter has the same property. Fixing it needs a reviewed trusted-proxy / `X-Forwarded-For` configuration, which is outside this PR.

@@ -17,6 +17,8 @@ func (h *HTTP) registerHost(router fiber.Router) {
 	group.Get("/:queueId/operations-report", h.auth.RequireQueue("queueId"), h.operationsReport)
 	group.Get("/:queueId/matching", h.auth.RequireQueue("queueId"), h.matching)
 	group.Get("/:queueId/floor", h.auth.RequireQueue("queueId"), h.floor)
+	group.Get("/:queueId/display-settings", h.auth.RequireQueue("queueId"), h.displaySettings)
+	group.Put("/:queueId/display-settings", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.updateDisplaySettings)
 	group.Get("/:queueId/entries", h.auth.RequireQueue("queueId"), h.waitingEntries)
 	group.Get("/:queueId/current", h.auth.RequireQueue("queueId"), h.currentEntry)
 	group.Post("/:queueId/match-and-call", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.callHold)

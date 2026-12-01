@@ -1,0 +1,46 @@
+// Public now-serving display reader (S3 Feat 6 / F-12). Kept free of runtime
+// imports so Node's test runner can load it. Public, cookie-free, never cached.
+import type { ReadOutcome } from './poll-coordinator';
+
+export type NowServing = { tickets: { ticketCode: string; status: 'CALLED' }[] };
+
+const slugShape = /^[a-z0-9][a-z0-9-]{2,63}$/;
+const uuidShape = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Same rule as the API: the slug format, but never a UUID (no discovery via private IDs). */
+export const displaySlugPattern = { test: (slug: string) => slugShape.test(slug) && !uuidShape.test(slug) };
+
+function invalid(): Error {
+  const error = new Error('Unexpected display response');
+  error.name = 'InvalidResponse';
+  return error;
+}
+
+/** Exact allowlist: {tickets:[{ticketCode,status:"CALLED"}]} and nothing else. */
+export function parseNowServing(value: unknown): NowServing {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalid();
+  const record = value as Record<string, unknown>;
+  if (Object.keys(record).length !== 1 || !Array.isArray(record.tickets)) throw invalid();
+  const tickets = record.tickets.map(item => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) throw invalid();
+    const t = item as Record<string, unknown>;
+    if (Object.keys(t).length !== 2 || typeof t.ticketCode !== 'string' || t.ticketCode === '' || t.status !== 'CALLED') throw invalid();
+    return { ticketCode: t.ticketCode, status: 'CALLED' as const };
+  });
+  return { tickets };
+}
+
+/** 404 (unknown or disabled) becomes data `null` so a kiosk keeps polling and recovers when re-enabled. */
+export async function readNowServing(slug: string, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<ReadOutcome<NowServing | null>> {
+  const response = await fetcher(`/api/v1/public/displays/${encodeURIComponent(slug)}/now-serving`, {
+    method: 'GET', credentials: 'omit', cache: 'no-store', signal, headers: { Accept: 'application/json' },
+  });
+  if (response.status === 404) {
+    await response.body?.cancel().catch(() => undefined);
+    return { kind: 'ok', data: null };
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    return { kind: 'status', status: response.status };
+  }
+  return { kind: 'ok', data: parseNowServing(await response.json()) };
+}

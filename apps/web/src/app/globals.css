@@ -7,3 +7,35 @@
 }
 
 body { background: var(--color-paper); color: var(--color-ink); font-family: Arial, Helvetica, sans-serif; }
+
+/* Shared button appearance for navigation links and secondary actions.
+   Links remain anchors so keyboard navigation and open-in-new-tab still work. */
+@layer components {
+  .action-button, .action-button-secondary {
+    display: inline-flex;
+    min-height: 44px;
+    max-width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid var(--color-wine);
+    border-radius: 0.5rem;
+    padding: 0.625rem 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .action-button { background: var(--color-wine); color: white; }
+  .action-button:hover { background: #50101d; }
+  .action-button[aria-current="page"] { outline: 2px solid var(--color-wine); outline-offset: 3px; }
+  .action-button-secondary { background: transparent; color: var(--color-wine); }
+  .action-button-secondary:hover { background: #f3e6e7; }
+  .action-button:focus-visible, .action-button-secondary:focus-visible {
+    outline: 2px solid var(--color-wine);
+    outline-offset: 3px;
+  }
+  .action-button:disabled, .action-button-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
+}

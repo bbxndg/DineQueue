@@ -35,6 +35,6 @@ export function TicketCard({ ticket, showDetails = false, csrfToken }: { ticket:
     {ticket.status === 'WAITING' && <ReadinessControl entryId={ticket.id} isReady={ticket.isReady} csrfToken={csrfToken} />}
     {ticket.status === 'WAITING' && <CancelTicketControl key={ticket.id} entryId={ticket.id} ticketCode={ticket.ticketCode} csrfToken={csrfToken} />}
     {(ticket.status === 'CANCELLED' || ticket.status === 'NO_SHOW') && <Link href="/join" prefetch={false} className="mt-5 inline-block rounded-lg bg-wine px-5 py-3 font-semibold text-white">Join again</Link>}
-    {showDetails && <Link href={`/my-queue/${ticket.id}`} prefetch={false} className="mt-5 inline-block font-semibold text-wine underline">View ticket details</Link>}
+    {showDetails && <Link href={`/my-queue/${ticket.id}`} prefetch={false} className="action-button mt-5">View ticket details</Link>}
   </article>;
 }

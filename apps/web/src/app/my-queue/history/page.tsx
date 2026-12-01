@@ -11,7 +11,7 @@ export default async function TicketHistoryPage() {
   return <MyTicketShell csrfToken={session.csrfToken}>
     <h1 className="text-3xl font-semibold sm:text-4xl">Ticket history</h1>
     <p className="mt-4">Your past tickets, newest first.</p>
-    <Link href="/my-queue" prefetch={false} className="mt-4 inline-block min-h-11 py-2 font-semibold text-wine underline">Back to My Ticket</Link>
+    <Link href="/my-queue" prefetch={false} className="action-button mt-4">Back to My Ticket</Link>
     {/* Keyed by session: a different session remounts and discards earlier reads. */}
     <TicketHistory key={session.csrfToken} />
   </MyTicketShell>;

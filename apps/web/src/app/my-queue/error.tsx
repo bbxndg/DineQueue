@@ -12,6 +12,6 @@ export default function TicketError({ reset }: { reset: () => void }) {
     <p role="alert" className="mt-4">Please check your connection and try again.</p>
     <button disabled={pending} onClick={() => startTransition(() => { router.refresh(); reset(); })}
       className="mt-6 rounded-lg bg-wine px-5 py-3 text-white disabled:opacity-60">{pending ? 'Retrying…' : 'Try again'}</button>
-    <Link href="/" className="ml-6 font-semibold text-wine underline">Home</Link>
+    <Link href="/" className="action-button ml-6">Home</Link>
   </main>;
 }

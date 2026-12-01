@@ -62,11 +62,11 @@ export function DisplaySettingsForm({ queueId, initial, csrfToken }: { queueId: 
     <p className="text-sm">The public display shows only the ticket codes currently being called. No names or other details are shown.</p>
     <div className="flex flex-wrap items-center gap-4">
       <button disabled={busy} className="min-h-11 rounded-lg bg-wine px-5 font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save display settings'}</button>
-      <button type="button" disabled={busy} onClick={() => router.refresh()} className="min-h-11 font-semibold text-wine underline disabled:opacity-60">Reload</button>
+      <button type="button" disabled={busy} onClick={() => router.refresh()} className="action-button-secondary">Reload</button>
     </div>
     {error && <p role="alert" className="text-wine">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <p className="text-sm" data-testid="display-status">Current: {saved.enabled ? 'On' : 'Off'}{saved.slug ? ` · /public/now-serving/${saved.slug}` : ''} · version {saved.version}</p>
-    {saved.enabled && saved.slug && <Link href={`/public/now-serving/${saved.slug}`} prefetch={false} target="_blank" className="font-semibold text-wine underline">Open public display</Link>}
+    {saved.enabled && saved.slug && <Link href={`/public/now-serving/${saved.slug}`} prefetch={false} target="_blank" className="action-button">Open public display</Link>}
   </form>;
 }

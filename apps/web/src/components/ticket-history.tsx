@@ -128,7 +128,7 @@ function HistoryItem({ ticket }: { ticket: Ticket }) {
         <dt className="font-medium">Service date</dt><dd data-testid="history-service-date">{ticket.serviceDate}</dd>
         <dt className="font-medium">Joined</dt><dd><time data-testid="history-joined" dateTime={ticket.joinedAt}>{joined} ({ticket.timezone})</time></dd>
       </dl>
-      <Link href={`/my-queue/${ticket.id}`} prefetch={false} className="mt-3 inline-block min-h-11 py-2 font-semibold text-wine underline">
+      <Link href={`/my-queue/${ticket.id}`} prefetch={false} className="action-button mt-3">
         View ticket {ticket.ticketCode}
       </Link>
     </article>

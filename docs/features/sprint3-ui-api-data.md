@@ -99,7 +99,8 @@ Implementation notes (Feat 6, local, uncommitted at the time; see [public displa
 - PUT body is exactly `{expectedVersion, enabled, slug}` (integer >= 0, boolean, valid slug); unknown, duplicate or missing keys are 400 `VALIDATION_ERROR`. Conflicts are 409 `STALE_SETTINGS` (version) and 409 `DISPLAY_SLUG_TAKEN` (another queue holds the slug).
 - A slug that has the canonical UUID shape is rejected (400 on settings and on the public read) even though it matches the character pattern, so a display can never be addressed by a private queue or other ID.
 - Public errors use the existing envelope `{error:{code,message,requestId}}`; `requestId` is the per-request correlation value, not a private record identifier.
-- The public page reads with `credentials:'omit'` and keeps polling after a 404 (shown as not available), so a kiosk recovers if the display is re-enabled. The public route keeps the existing 5 s request deadline; no new rate limiter is introduced.
+- The public page reads with `credentials:'omit'` and keeps polling after a 404 (shown as not available), so a kiosk recovers if the display is re-enabled. The public route keeps the existing 5 s request deadline and, after review, a per-IP limit of 120 requests/minute (429 `RATE_LIMITED`, `Retry-After`); see DEC-047 for the proxy-IP caveat.
+- Every accepted settings change appends a row to `queue_display_audit` (migration 0012) in the same transaction; an audit failure rolls the change back.
 
 ## 5. Floor setup and seating activation
 

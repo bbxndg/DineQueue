@@ -45,6 +45,40 @@ class Client:
                    c.has_nonstandard_attr('HttpOnly') and not c.domain_specified for c in self.jar)
 
 
+# A reserved slug that no operator should enable. Unknown and disabled displays are
+# both 404, so this proves the public read is default-off without naming a real queue.
+SMOKE_DISPLAY_SLUG = 'smoke-check-display-off'
+
+
+def only_error(body, code):
+    data = json.loads(body)
+    return isinstance(data,dict) and set(data)=={'error'} and data['error'].get('code')==code
+
+
+def display_off(body):
+    # New images answer with the API's JSON 404. An older (rollback) web image has no
+    # rewrite for this path, so Next.js serves its own HTML 404 page. Either is
+    # acceptable as long as no current-call data is present.
+    if b'ticketCode' in body or b'"tickets"' in body:
+        return False
+    try:
+        return only_error(body,'NOT_FOUND')
+    except ValueError:
+        return b'<html' in body.lower()
+
+
+# Read-only anonymous checks. Each one also holds for older images, because the
+# workflow runs this smoke after an image_tag rollback too (see display_off).
+ANONYMOUS_CHECKS = (
+    ('/api/health/live',200,lambda b:json.loads(b).get('status')=='ok'),
+    ('/api/health/ready',200,lambda b:json.loads(b).get('status')=='ready'),
+    ('/login',200,lambda b:b'<html' in b.lower()),
+    ('/api/v1/auth/me',401,lambda b:json.loads(b).get('error',{}).get('code')=='UNAUTHENTICATED'),
+    ('/api/v1/host/queues',401,lambda b:only_error(b,'UNAUTHENTICATED')),
+    ('/api/v1/public/displays/'+SMOKE_DISPLAY_SLUG+'/now-serving',404,display_off),
+)
+
+
 def check(base, env=None):
     env = os.environ if env is None else env
     parsed = urllib.parse.urlparse(base)
@@ -55,12 +89,7 @@ def check(base, env=None):
     if bool(email)!=bool(password):
         raise ValueError('Set both SMOKE_EMAIL and SMOKE_PASSWORD, or neither.')
     client = Client(base)
-    for path, status, predicate in (
-        ('/api/health/live',200,lambda b:json.loads(b).get('status')=='ok'),
-        ('/api/health/ready',200,lambda b:json.loads(b).get('status')=='ready'),
-        ('/login',200,lambda b:b'<html' in b.lower()),
-        ('/api/v1/auth/me',401,lambda b:json.loads(b).get('error',{}).get('code')=='UNAUTHENTICATED'),
-    ):
+    for path, status, predicate in ANONYMOUS_CHECKS:
         for attempt in range(5):
             try:
                 actual, body = client.request(path)

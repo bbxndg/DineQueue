@@ -20,7 +20,13 @@ test('S2 seating: ten-person connected hold, confirmation, seat and owned persis
   expect((await customer.page.request.patch(`/api/v1/me/queue-entries/${ticket.id}/readiness`, { headers: headers(customer), data: { isReady: true } })).status()).toBe(200);
   const page = host.page;
   await page.setViewportSize({ width: 360, height: 900 });
-  await page.goto(`/host/floor?queueId=${queue}`);
+  await page.goto(`/host/queue?queue=${queue}`);
+  await expect(page.getByRole('button', { name: 'Call next', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Seating is enabled for this queue.', { exact: false })).toBeVisible();
+  const chooseTables = page.getByRole('link', { name: 'Choose tables & call', exact: true });
+  await expect(chooseTables).toHaveAttribute('href', `/host/floor?queueId=${queue}`);
+  await chooseTables.click();
+  await expect(page).toHaveURL(`${process.env.F01_BASE_URL}/host/floor?queueId=${queue}`);
   await page.getByRole('combobox', { name: 'Zone', exact: true }).selectOption({ label: 'Terrace' });
   await page.getByRole('button', { name: 'T4, 6 seats, available', exact: true }).click();
   await page.getByRole('button', { name: 'T5, 4 seats, available', exact: true }).click();

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LiveStatus } from '@/components/live-refresh';
 import { readHostBoard, type HostBoardState } from '@/lib/live-reads';
@@ -34,7 +35,7 @@ function CompleteAction({ entry, busy, pending, onComplete }: {
     <div className="flex gap-4">
       <button disabled={busy} onClick={async () => { await onComplete(entry.id); setConfirming(false); }}
         className="rounded-lg bg-wine px-5 py-3 font-semibold text-white disabled:opacity-60">{pending ? 'Completing…' : 'Confirm complete'}</button>
-      <button disabled={pending} onClick={() => setConfirming(false)} className="font-semibold text-wine underline">Cancel</button>
+      <button disabled={pending} onClick={() => setConfirming(false)} className="action-button-secondary">Cancel</button>
     </div>
   </div>;
 }
@@ -95,14 +96,16 @@ export function HostBoard({ queueId, timezone, csrfToken, operationsMode = 'MANU
   return <div className="mt-8 grid min-w-0 gap-8" aria-busy={busy}>
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center gap-4">
-        <button disabled={operationsMode === 'SEATING' || busy || current !== null || !waiting.some(entry => entry.isReady)}
+        {operationsMode === 'SEATING' ? <Link href={`/host/floor?queueId=${encodeURIComponent(queueId)}`} prefetch={false}
+          className="action-button" aria-describedby="seating-call-help">Choose tables & call</Link> : <button disabled={busy || current !== null || !waiting.some(entry => entry.isReady)}
           onClick={() => mutate('/call-next', entry => `Ticket ${entry.ticketCode} called.`)}
           className="rounded-lg bg-wine px-5 py-3 font-semibold text-white disabled:opacity-60">
           {pending && current === null ? 'Working…' : 'Call next'}
-        </button>
+        </button>}
         <button disabled={busy} onClick={refreshQueue}
-          className="font-semibold text-wine underline disabled:opacity-60">{manual ? 'Refreshing…' : 'Refresh queue'}</button>
+          className="action-button-secondary">{manual ? 'Refreshing…' : 'Refresh queue'}</button>
       </div>
+      {operationsMode === 'SEATING' && <p id="seating-call-help" className="text-sm">Seating is enabled for this queue. Select available tables on the restaurant floor, then use Call &amp; Hold to call the oldest Ready party that fits.</p>}
       <LiveStatus updatedAt={live.updatedAt} renderedAt={renderedAt} failure={live.failure} />
     </div>
     {current === null && waiting.length > 0 && !waiting.some(entry => entry.isReady) &&

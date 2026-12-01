@@ -114,6 +114,7 @@ test('L7-T-14 Customer readiness write while a slow read is pending shows the co
 });
 
 test('L7-T-16 network/server failure keeps the last state with a stale notice, then recovers', async ({ browser }) => {
+  test.setTimeout(60_000); // Sprint 3 Feat 7 D1: waits through several 5 s intervals; observed 23-25 s, timed out at the default 30 s
   await withQueue(browser, async f => {
     const ticket = await join(f.customer, f.queue);
     await setReady(f.customer, ticket.id, true);
@@ -148,6 +149,7 @@ test('L7-T-16 network/server failure keeps the last state with a stale notice, t
 });
 
 test('L7-T-16 losing access clears protected data: detail 404, forbidden 403, session 401', async ({ browser }) => {
+  test.setTimeout(60_000); // Sprint 3 Feat 7 D1: waits through several 5 s intervals; observed 23-25 s, timed out at the default 30 s
   await withQueue(browser, async (f, cleanup) => {
     const ticket = await join(f.customer, f.queue);
     const page = f.customer.page;
@@ -188,6 +190,7 @@ test('L7-T-16 losing access clears protected data: detail 404, forbidden 403, se
 });
 
 test('L7-T-17 confirmation and focus survive polling; a new current ticket resets confirmation', async ({ browser }) => {
+  test.setTimeout(60_000); // Sprint 3 Feat 7 D1: waits through several 5 s intervals; observed 23-25 s, timed out at the default 30 s
   await withQueue(browser, async (f, cleanup) => {
     const a = await join(f.customer, f.queue);
     await setReady(f.customer, a.id, true);

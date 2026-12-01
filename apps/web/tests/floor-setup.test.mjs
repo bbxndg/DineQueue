@@ -94,3 +94,19 @@ test('F-19 stale reconciliation keeps user edits, takes untouched latest values 
   assert.match(changes, /Zone Bar was added/);
   assert.match(changes, /Table T4: positionX changed/);
 });
+
+test('F-19 label limits count Unicode code points like the API', () => {
+  const cfg = config();
+  const draft = draftFrom(cfg);
+  draft.zones[0].name = '😀'.repeat(100);
+  draft.tables[0].code = '😀'.repeat(20);
+  assert.deepEqual(draftProblems(draft, cfg), []);
+  const body = toRequest(draft);
+  assert.equal(body.zones[0].name, '😀'.repeat(100));
+  assert.equal(body.tables[0].code, '😀'.repeat(20));
+  draft.zones[0].name += '😀';
+  draft.tables[0].code += '😀';
+  const problems = draftProblems(draft, cfg).join('\n');
+  assert.match(problems, /Every zone needs a name of 1–100 characters/);
+  assert.match(problems, /Every table needs a code of 1–20 characters/);
+});

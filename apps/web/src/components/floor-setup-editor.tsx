@@ -12,6 +12,7 @@ type ApiError = { code: string; message: string };
 
 // Stable, human order for pair labels (T4 + T5), independent of UUID order.
 const byCode = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+// Native maxLength counts UTF-16 units; draftProblems applies the API's Unicode code-point limits.
 const field = 'mt-1 block min-h-11 w-full rounded border border-ink/40 bg-white px-2';
 const button = 'min-h-11 rounded border border-wine px-3 text-wine disabled:cursor-not-allowed disabled:opacity-50';
 const primary = 'min-h-11 rounded bg-wine px-4 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50';
@@ -244,7 +245,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
       <h2 id="zones-heading" className="text-2xl font-semibold">Zones</h2>
       <ul className="mt-3 space-y-3">
         {draft.zones.map(z => <li key={z.ref} className="flex flex-wrap items-end gap-4 rounded border border-ink/20 bg-white p-3">
-          <label className="min-w-56 flex-1">Zone name<input className={field} value={z.name} maxLength={100} onChange={e => update(d => ({ ...d, zones: d.zones.map(v => (v.ref === z.ref ? { ...v, name: e.target.value } : v)) }))} /></label>
+          <label className="min-w-56 flex-1">Zone name<input className={field} value={z.name} onChange={e => update(d => ({ ...d, zones: d.zones.map(v => (v.ref === z.ref ? { ...v, name: e.target.value } : v)) }))} /></label>
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={z.isActive} onChange={e => setZoneActive(z.ref, e.target.checked)} aria-label={`${z.name.trim() || 'New zone'} active`} />Active</label>
           {isNew(z.ref) && <button type="button" className={button} disabled={draft.tables.some(t => t.zoneRef === z.ref)} onClick={() => removeNew(z.ref)}>Remove new zone</button>}
         </li>)}
@@ -263,7 +264,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
           return <li key={t.ref} className="rounded border border-ink/20 bg-white p-3" aria-label={`Table ${label}`}>
             {locked && <p className="mb-2 text-sm font-semibold">Busy ({current!.status.toLowerCase().replace('_', ' ')}): only the position can change until it is released.</p>}
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <label>Code<input className={field} value={t.code} maxLength={20} disabled={locked} onChange={e => setTable(t.ref, { code: e.target.value })} aria-label={`Code for ${label}`} /></label>
+              <label>Code<input className={field} value={t.code} disabled={locked} onChange={e => setTable(t.ref, { code: e.target.value })} aria-label={`Code for ${label}`} /></label>
               <label>Zone<select className={field} value={t.zoneRef} disabled={locked || !!current?.zoneLocked} onChange={e => update(d => retireEdges({ ...d, tables: d.tables.map(v => (v.ref === t.ref ? { ...v, zoneRef: e.target.value } : v)) }, c => c.aRef === t.ref || c.bRef === t.ref))} aria-label={`Zone for ${label}`}>
                 {draft.zones.map(z => <option key={z.ref} value={z.ref}>{zoneName(z.ref)}</option>)}
               </select></label>

@@ -49,11 +49,11 @@ export function DisplaySettingsForm({ queueId, initial, csrfToken }: { queueId: 
     } finally { setBusy(false); }
   }
 
-  return <form onSubmit={save} className="mt-6 grid max-w-xl gap-5" aria-busy={busy}>
-    <label className="grid gap-2 font-semibold">Display address
+  return <form onSubmit={save} className="mt-6 grid w-full min-w-0 max-w-xl grid-cols-1 gap-5 [overflow-wrap:anywhere]" aria-busy={busy}>
+    <label className="grid min-w-0 gap-2 font-semibold">Display address
       <span className="text-sm font-normal">Used in the public link. 3–64 lowercase letters, numbers and hyphens.</span>
       <input value={slug} onChange={e => setSlug(e.target.value)} aria-invalid={slug !== '' && !validSlug} autoComplete="off" spellCheck={false}
-        className="min-h-11 rounded-lg border border-wine/30 bg-white px-3 font-normal" />
+        className="min-h-11 w-full min-w-0 max-w-full rounded-lg border border-wine/30 bg-white px-3 font-normal" />
     </label>
     <label className="flex items-center gap-3 font-semibold">
       <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} className="h-5 w-5" />

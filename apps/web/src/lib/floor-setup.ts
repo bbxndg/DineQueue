@@ -115,14 +115,14 @@ export function draftProblems(draft: Draft, cfg: FloorConfiguration): string[] {
   const names = new Set<string>();
   for (const z of draft.zones) {
     const name = z.name.trim();
-    if (!name || name.length > 100) problems.push('Every zone needs a name of 1–100 characters.');
+    if (!name || Array.from(name).length > 100) problems.push('Every zone needs a name of 1–100 characters.');
     else if (names.has(name.toLowerCase())) problems.push(`Zone name "${name}" is used more than once.`);
     names.add(name.toLowerCase());
   }
   const codes = new Set<string>();
   for (const t of draft.tables) {
     const code = t.code.trim() || '(blank)';
-    if (!t.code.trim() || t.code.trim().length > 20) problems.push('Every table needs a code of 1–20 characters.');
+    if (!t.code.trim() || Array.from(t.code.trim()).length > 20) problems.push('Every table needs a code of 1–20 characters.');
     else if (codes.has(code.toLowerCase())) problems.push(`Table code ${code} is used more than once (retired tables keep their codes).`);
     codes.add(code.toLowerCase());
     if (!Number.isInteger(t.capacity) || t.capacity < 1 || t.capacity > 8) problems.push(`${code}: capacity must be a whole number from 1 to 8.`);

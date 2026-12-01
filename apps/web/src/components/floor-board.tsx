@@ -66,7 +66,7 @@ export function FloorBoard({ queueId, initial, renderedAt, csrfToken }: { queueI
   if (live.accessLost) return <p role="alert" className="mt-8">{live.accessLost === 401
     ? 'Your session has ended. Redirecting to sign in…' : 'This floor is no longer available to your account.'}</p>;
 
-  return <section className="mt-8 grid min-w-0 gap-6" aria-label="Restaurant floor">
+  return <section className="mt-8 grid min-w-0 grid-cols-1 gap-6 [overflow-wrap:anywhere]" aria-label="Restaurant floor">
     <div>
       <button onClick={refresh} disabled={manual} className="min-h-11 font-semibold text-wine underline disabled:opacity-60">{manual ? 'Refreshing…' : 'Refresh floor'}</button>
       <LiveStatus updatedAt={live.updatedAt} renderedAt={renderedAt} failure={live.failure} />
@@ -78,8 +78,8 @@ export function FloorBoard({ queueId, initial, renderedAt, csrfToken }: { queueI
       {floor.operationsMode === 'MANUAL' && <p className="text-sm">Continue calling and completing tickets on the queue board. Table allocation is not enabled.</p>}
       {floor.zones.length === 0 ? <p role="status">No floor is configured for this restaurant. Ask the team to provision its approved layout.</p> : zone && <>
         <div className="flex flex-wrap items-end gap-4">
-          <label className="grid gap-2 font-semibold">Zone
-            <select value={zone.id} onChange={event => { setZoneId(event.target.value); setSelected([]); setNotice(''); }} className="min-h-11 rounded-lg border border-wine/30 bg-white px-3">
+          <label className="grid min-w-0 max-w-full flex-1 gap-2 font-semibold">Zone
+            <select value={zone.id} onChange={event => { setZoneId(event.target.value); setSelected([]); setNotice(''); }} className="min-h-11 w-full min-w-0 max-w-full rounded-lg border border-wine/30 bg-white px-3">
               {floor.zones.map(z => <option key={z.id} value={z.id}>{z.name}{z.isActive ? '' : ' (inactive)'}</option>)}
             </select>
           </label>

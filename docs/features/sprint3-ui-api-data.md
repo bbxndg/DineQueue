@@ -86,9 +86,11 @@ Implementation and actual checks are recorded in [Feat 4 results](../testing/spr
 
 ## 4. Public display
 
+1 December 2026 user-authorized extension: show all CALLED codes, latest called_at first (ID tie-break), and all WAITING codes in joined_at/ID order from the same SQL snapshot. Highlight the latest call and retain other calls; seated/completed, cancelled and no-show tickets are excluded. Waiting order is not a promise of next call: readiness and available tables still control selection. Only code/status are public; no names, IDs, party sizes, readiness or timestamps. Existing display settings, default-off and polling/error behavior remain.
+
 | Method/path | Inputs | Success / access |
 |---|---|---|
-| GET `/public/displays/{slug}/now-serving` | slug `[a-z0-9][a-z0-9-]{2,63}` | 200 `{tickets:[{ticketCode,status:"CALLED"}]}`; no auth required; disabled/missing404 |
+| GET `/public/displays/{slug}/now-serving` | slug `[a-z0-9][a-z0-9-]{2,63}` | 200 `{tickets:[{ticketCode,status:"CALLED"}],waiting:[{ticketCode,status:"WAITING"}]}`; no auth required; disabled/missing404 |
 | PUT `/host/queues/{queueId}/display-settings` | expectedVersion, enabled, slug | Configuration grant + queue grant; 200 `{enabled,slug,version}` |
 
 Page `/public/now-serving/{slug}`. Distinct globally unique slugs and enable flag/version live in a new queue-display configuration table, disabled by default. Claiming a slug is not an authorization mechanism. Enable settings require CSRF/Origin, current version and scoped permission. Duplicate slug/stale version returns409. Public reads use a dedicated field allowlist, no cookies/CSRF token/private DTO fields. No store/cache of current-call data in the browser or shared HTTP caches. Rate and timeout controls still apply. No matching display is publicly discoverable from a private queue ID.

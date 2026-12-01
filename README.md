@@ -239,6 +239,12 @@ Integration tests require TEST_DATABASE_URL with an empty public schema and
 CREATE SCHEMA privilege in a disposable database. F-01 fixtures migrate/seed a
 random schema per test and drop it afterwards; foundation checks inspect public.
 
+Frontend unit tests run with `npm test` on the declared Node 22 range (`>=22.17.0 <23`). The test
+script explicitly enables Node's built-in TypeScript stripping; no manual
+`NODE_OPTIONS` setting is needed on Node 22.17. Browser regressions for Unicode
+label limits and maximum-length mobile layouts are in
+`apps/web/e2e/local-compatibility.spec.ts`.
+
 Browser checks require `npm ci --ignore-scripts`, the pinned Playwright Chromium
 (`npx playwright install chromium`), a built/running web/API and isolated demo seed.
 Set F01_BASE_URL to that web origin and F01_TEST_PASSWORD to the password used for

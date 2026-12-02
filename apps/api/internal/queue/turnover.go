@@ -249,7 +249,7 @@ func EnableSeating(ctx context.Context, database *gorm.DB, queueID, confirmedDat
 // verified the queue is MANUAL in this restaurant.
 func activateLockedQueue(tx *gorm.DB, restaurantID, queueID string) error {
 	var usable int64
-	if err := tx.Raw("SELECT count(*) FROM dining_tables t JOIN floor_zones z ON z.id=t.zone_id WHERE t.restaurant_id=? AND z.is_active", restaurantID).Scan(&usable).Error; err != nil {
+	if err := tx.Raw("SELECT count(*) FROM dining_tables t JOIN floor_zones z ON z.id=t.zone_id WHERE t.restaurant_id=? AND z.is_active AND NOT z.archived AND NOT t.archived AND t.status<>'OUT_OF_SERVICE'", restaurantID).Scan(&usable).Error; err != nil {
 		return err
 	}
 	if usable == 0 {

@@ -6,8 +6,8 @@ import { TableChairs } from '@/components/table-chairs';
 type Drag = { ref: string; pointer: number; x: number; y: number; clientX: number; clientY: number; offsetX: number; offsetY: number; moved: boolean };
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 const coordinate = (n: number) => Number.isFinite(n) ? clamp(n) : 50;
-export function FloorLayoutEditor({ draft, disabled, move, inspect, add, save, canSave }: {
-  draft: Draft; disabled: boolean; add: (zoneRef: string) => void; save: () => void; canSave: boolean; move: (ref: string, x: number, y: number) => void; inspect: (ref: string) => void;
+export function FloorLayoutEditor({ draft, disabled, move, inspect, add, save, canSave, setCapacity, isBusy, archive }: {
+  draft: Draft; disabled: boolean; archive: (ref: string) => void; add: (zoneRef: string) => string | undefined; setCapacity: (ref: string, capacity: number) => void; isBusy: (ref: string) => boolean; save: () => void; canSave: boolean; move: (ref: string, x: number, y: number) => void; inspect: (ref: string) => void;
 }) {
   const [zoneRef, setZoneRef] = useState('');
   const [selectedRef, setSelectedRef] = useState('');
@@ -16,8 +16,9 @@ export function FloorLayoutEditor({ draft, disabled, move, inspect, add, save, c
   const [size, setSize] = useState({ width: 0, height: 0 });
   const map = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null), suppressClick = useRef(false);
   const help = useId();
-  const zone = draft.zones.find(z => z.ref === zoneRef) ?? draft.zones[0];
-  const tables = draft.tables.filter(t => t.zoneRef === zone?.ref);
+  const zones = draft.zones.filter(z => !z.archived);
+  const zone = zones.find(z => z.ref === zoneRef) ?? zones[0];
+  const tables = draft.tables.filter(t => t.zoneRef === zone?.ref && !t.archived);
   const selected = tables.find(t => t.ref === selectedRef);
   const height = Math.max(320, Math.ceil(tables.length / 4) * 144 + 108);
   useEffect(() => {
@@ -70,21 +71,35 @@ export function FloorLayoutEditor({ draft, disabled, move, inspect, add, save, c
     move(table.ref, clamp(coordinate(table.positionX) + dx * step), clamp(coordinate(table.positionY) + dy * step));
     setMessage(`${table.code || 'Table'} moved. Save layout to keep this change.`);
   }
-  if (!zone) return <p className="mt-3">Add a zone to start arranging tables.</p>;
+  if (!zone) return <p className="mt-3">Add or restore a zone to start arranging tables.</p>;
   return <section aria-label="Visual floor editor" className="mt-4 grid min-w-0 gap-4">
     <div className="flex flex-wrap items-end gap-4">
       <label className="grid min-w-0 gap-1 font-semibold">Layout zone<select className="min-h-11 max-w-full rounded border border-wine/30 bg-white px-3" value={zone.ref} onChange={e => { setZoneRef(e.target.value); setSelectedRef(''); setMessage(''); }}>
-        {draft.zones.map(z => <option key={z.ref} value={z.ref}>{z.name.trim() || 'Unnamed zone'}</option>)}
+        {zones.map(z => <option key={z.ref} value={z.ref}>{z.name.trim() || 'Unnamed zone'}</option>)}
       </select></label>
       <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={snap} onChange={e => setSnap(e.target.checked)} className="h-5 w-5" />Snap to grid</label>
-      <button type="button" className="action-button-secondary" disabled={disabled || draft.tables.length >= 200} onClick={() => add(zone.ref)}>Add table here</button>
+      <button type="button" className="action-button-secondary" disabled={disabled || draft.tables.length >= 200} onClick={() => { const ref = add(zone.ref); if (ref) { setSelectedRef(ref); setMessage('Table added. Choose its seats below, then Save changes.'); } }}>Add table here</button>
       <button type="button" className="action-button" disabled={!canSave} onClick={save}>Save changes</button>
     </div>
+    {selected && <section aria-label="Selected table settings" className="flex flex-wrap items-center gap-4 rounded-xl border border-wine/25 bg-white p-4">
+      <p className="font-semibold">Selected: {selected.code || 'New table'}</p>
+      <label className="flex items-center gap-3 font-semibold">Seats for selected table
+        <select className="min-h-11 rounded-lg border border-wine/30 bg-white px-3" value={Number.isInteger(selected.capacity) ? selected.capacity : ''} disabled={disabled || isBusy(selected.ref)}
+          onChange={e => setCapacity(selected.ref, Number(e.target.value))}>
+          {!Number.isInteger(selected.capacity) && <option value="" disabled>Choose seats</option>}
+          {Array.from({ length: 8 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} {n === 1 ? 'seat' : 'seats'}</option>)}
+        </select>
+      </label>
+      <button type="button" className="action-button-secondary" onClick={() => inspect(selected.ref)}>Edit table details</button>
+      {!selected.ref.startsWith('new:') && <button type="button" className="action-button-secondary" disabled={disabled || isBusy(selected.ref)} onClick={() => archive(selected.ref)}>Archive table</button>}
+      {isBusy(selected.ref) && <p className="w-full text-sm">This table is busy. Seats can be changed after it is released.</p>}
+      <p className="w-full text-sm">Changes are saved only when you choose Save changes.</p>
+    </section>}
     <p id={help} className="text-sm">Drag tables to arrange this zone. You can also focus a table and use arrow keys; hold Shift for larger steps. Moving never approves a new connection. Save layout when finished.</p>
     <div className="max-w-full overflow-x-auto rounded-xl border border-wine/25">
       <div ref={map} aria-label="Editable floor map" className="relative bg-white" style={{ height, minWidth: tables.length > 8 ? 640 : undefined, backgroundImage: 'linear-gradient(#6c17280c 1px, transparent 1px),linear-gradient(90deg,#6c17280c 1px, transparent 1px)', backgroundSize: '5% 5%' }}>
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
-          {size.width > 0 && draft.connections.filter(c => c.zoneRef === zone.ref && c.isActive).map(c => {
+          {size.width > 0 && draft.connections.filter(c => zone.isActive && c.zoneRef === zone.ref && c.isActive && tables.some(t => t.ref === c.aRef && t.inService) && tables.some(t => t.ref === c.bRef && t.inService)).map(c => {
             const a = tables.find(t => t.ref === c.aRef), b = tables.find(t => t.ref === c.bRef);
             return a && b ? <line key={`${c.aRef}:${c.bRef}`} x1={x(a.positionX)} y1={y(a.positionY)} x2={x(b.positionX)} y2={y(b.positionY)} stroke="#8b7272" strokeWidth="1.5" strokeDasharray="6 4" /> : null;
           })}
@@ -95,14 +110,13 @@ export function FloorLayoutEditor({ draft, disabled, move, inspect, add, save, c
           className="absolute grid min-h-24 w-24 -translate-x-1/2 -translate-y-1/2 touch-none content-center rounded-xl border border-wine/40 bg-paper p-2 text-sm shadow-sm aria-pressed:z-10 aria-pressed:bg-wine aria-pressed:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-wine disabled:opacity-60"
           style={{ left: `clamp(72px, ${coordinate(table.positionX)}%, calc(100% - 72px))`, top: `clamp(78px, ${coordinate(table.positionY)}%, calc(100% - 78px))`, cursor: disabled ? 'not-allowed' : 'grab' }}>
           <TableChairs capacity={Number.isInteger(table.capacity) && table.capacity > 0 && table.capacity <= 8 ? table.capacity : 0} />
-          <strong>{table.code.trim() || 'New table'}</strong><span>{table.capacity || '—'} seats</span><span>{table.inService ? 'In service' : 'Out of service'}</span>
+          <strong>{table.code.trim() || 'New table'}</strong><span>{table.capacity || '—'} seats</span><span>{table.inService && zone.isActive ? 'In service' : 'Temporarily paused'}</span>
         </button>)}
-        {!tables.length && <p className="p-5 text-sm">No tables in this zone yet. Use Add table below.</p>}
+        {!tables.length && <p className="p-5 text-sm">No tables in this zone yet. Use Add table here above.</p>}
       </div>
     </div>
     <div className="flex flex-wrap items-center gap-3">
       <p className="text-sm">{selected ? `Selected: ${selected.code || 'New table'}` : 'Select a table to highlight it or drag to move it.'}</p>
-      {selected && <button type="button" className="action-button-secondary" onClick={() => inspect(selected.ref)}>Edit table details</button>}
     </div>
     <p role="status" aria-live="polite" className="min-h-6 text-sm">{message}</p>
   </section>;

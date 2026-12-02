@@ -70,12 +70,12 @@ func (s *Service) FloorConfiguration(ctx context.Context, user auth.User, restau
 func (r *Repository) configurationState(ctx context.Context, restaurantID string) (configurationState, error) {
 	state := configurationState{zones: []ConfigZone{}, tables: []ConfigTable{}, connections: []ConfigConnection{}}
 	db := r.db.WithContext(ctx)
-	if err := db.Raw("SELECT id,name,is_active FROM floor_zones WHERE restaurant_id=? ORDER BY name,id", restaurantID).Scan(&state.zones).Error; err != nil {
+	if err := db.Raw("SELECT id,name,is_active,archived FROM floor_zones WHERE restaurant_id=? ORDER BY name,id", restaurantID).Scan(&state.zones).Error; err != nil {
 		return state, err
 	}
 	// Busy = live operational state or an unreleased member claim. ZoneLocked = any
 	// historical membership or connection row references the (restaurant,zone,table) key.
-	if err := db.Raw(`SELECT t.id,t.zone_id,t.code,t.capacity,t.status,t.status<>'OUT_OF_SERVICE' AS in_service,
+	if err := db.Raw(`SELECT t.id,t.zone_id,t.code,t.capacity,t.status,COALESCE(t.configured_in_service,t.status<>'OUT_OF_SERVICE') AS in_service,t.archived,
  (t.status IN ('HELD','OCCUPIED','DIRTY','CLEANING') OR EXISTS(SELECT 1 FROM seating_assignment_tables m WHERE m.table_id=t.id AND m.released_at IS NULL)) AS busy,
  (EXISTS(SELECT 1 FROM seating_assignment_tables m WHERE m.table_id=t.id) OR EXISTS(SELECT 1 FROM table_connections c WHERE c.table_low_id=t.id OR c.table_high_id=t.id)) AS zone_locked,
  t.position_x,t.position_y,t.version FROM dining_tables t WHERE t.restaurant_id=? ORDER BY t.code,t.id`, restaurantID).Scan(&state.tables).Error; err != nil {
@@ -197,18 +197,18 @@ func (r *Repository) applyConfiguration(restaurantID, actorID string, plan confi
 		return err
 	}
 	for _, z := range plan.newZones {
-		if err := tx.Exec("INSERT INTO floor_zones(id,restaurant_id,name,is_active) VALUES (?,?,?,?)", z.id, restaurantID, z.name, z.active).Error; err != nil {
+		if err := tx.Exec("INSERT INTO floor_zones(id,restaurant_id,name,is_active,archived) VALUES (?,?,?,?,?)", z.id, restaurantID, z.name, z.active, z.archived).Error; err != nil {
 			return err
 		}
 	}
 	for _, z := range plan.zoneUpdates {
-		if err := checked(tx.Exec("UPDATE floor_zones SET name=?,is_active=? WHERE id=? AND restaurant_id=?", z.name, z.active, z.id, restaurantID), 1); err != nil {
+		if err := checked(tx.Exec("UPDATE floor_zones SET name=?,is_active=?,archived=? WHERE id=? AND restaurant_id=?", z.name, z.active, z.archived, z.id, restaurantID), 1); err != nil {
 			return err
 		}
 	}
 	for _, t := range plan.newTables {
-		if err := tx.Exec(`INSERT INTO dining_tables(id,restaurant_id,zone_id,code,capacity,status,position_x,position_y)
- VALUES (?,?,?,?,?,?,?,?)`, t.id, restaurantID, t.zoneID, t.code, t.capacity, *t.status, t.x, t.y).Error; err != nil {
+		if err := tx.Exec(`INSERT INTO dining_tables(id,restaurant_id,zone_id,code,capacity,status,position_x,position_y,archived,configured_in_service)
+ VALUES (?,?,?,?,?,?,?,?,?,?)`, t.id, restaurantID, t.zoneID, t.code, t.capacity, *t.status, t.x, t.y, t.archived, t.inService).Error; err != nil {
 			return err
 		}
 	}
@@ -220,9 +220,9 @@ func (r *Repository) applyConfiguration(restaurantID, actorID string, plan confi
 			status = *t.status
 		}
 		if err := checked(tx.Exec(`UPDATE dining_tables SET zone_id=?,code=?,capacity=?,position_x=?,position_y=?,
- status=COALESCE(?::text,status),version=version+1,updated_at=statement_timestamp()
+ archived=?,configured_in_service=?,status=COALESCE(?::text,status),version=version+1,updated_at=statement_timestamp()
  WHERE id=? AND restaurant_id=? AND (?::text IS NULL OR status IN ('AVAILABLE','OUT_OF_SERVICE'))`,
-			t.zoneID, t.code, t.capacity, t.x, t.y, status, t.id, restaurantID, status), 1); err != nil {
+			t.zoneID, t.code, t.capacity, t.x, t.y, t.archived, t.inService, status, t.id, restaurantID, status), 1); err != nil {
 			return err
 		}
 	}

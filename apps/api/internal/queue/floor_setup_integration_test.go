@@ -62,11 +62,11 @@ func configPath(restaurantID string) string {
 func layoutBody(cfg FloorConfiguration, edit func(m map[string]any)) string {
 	zones, tables, connections := []any{}, []any{}, []any{}
 	for _, z := range cfg.Zones {
-		zones = append(zones, map[string]any{"id": z.ID, "name": z.Name, "isActive": z.IsActive})
+		zones = append(zones, map[string]any{"id": z.ID, "name": z.Name, "isActive": z.IsActive, "archived": z.Archived})
 	}
 	for _, t := range cfg.Tables {
 		tables = append(tables, map[string]any{"id": t.ID, "zoneRef": map[string]any{"id": t.ZoneID}, "code": t.Code, "capacity": t.Capacity,
-			"inService": t.InService, "positionX": t.PositionX, "positionY": t.PositionY})
+			"archived": t.Archived, "inService": t.InService, "positionX": t.PositionX, "positionY": t.PositionY})
 	}
 	for _, c := range cfg.Connections {
 		connections = append(connections, map[string]any{"zoneRef": map[string]any{"id": c.ZoneID}, "tableARef": map[string]any{"id": c.TableLowID},
@@ -385,6 +385,14 @@ func TestF19BusyTablesAndHistoricalLabels(t *testing.T) {
 		cfg := readConfig(t, f, demoRestaurant)
 		before := floorDump(t, f)
 		for name, edit := range map[string]func(m map[string]any){
+			"archive": func(m map[string]any) { tableRow(m, cfg, "T4")["archived"] = true },
+			"archive zone": func(m map[string]any) {
+				for i, z := range cfg.Zones {
+					if z.Name == "Terrace" {
+						m["zones"].([]any)[i].(map[string]any)["archived"] = true
+					}
+				}
+			},
 			"capacity":     func(m map[string]any) { tableRow(m, cfg, "T4")["capacity"] = 5 },
 			"code":         func(m map[string]any) { tableRow(m, cfg, "T5")["code"] = "T5X" },
 			"out":          func(m map[string]any) { tableRow(m, cfg, "T4")["inService"] = false },
@@ -712,5 +720,86 @@ func TestF19AuditFailureRollsBack(t *testing.T) {
 	}
 	if floorDump(t, f) != before {
 		t.Fatal("snapshot failure left a partial write")
+	}
+}
+
+func TestF19ArchiveAndPausePersistWithoutLosingConnections(t *testing.T) {
+	f := setup(t)
+	restaurant, queue := newRestaurant(t, f)
+	grantConfiguration(t, f, restaurant, host, false)
+	token := session(t, f, host)
+	if r := configRequest(t, f, "PUT", configPath(restaurant), token, keyedPairLayout, true); r.status != 200 {
+		t.Fatal(r.status)
+	}
+	cfg := readConfig(t, f, restaurant)
+	write := func(edit func(map[string]any)) {
+		t.Helper()
+		r := configRequest(t, f, "PUT", configPath(restaurant), token, layoutBody(cfg, edit), true)
+		if r.status != 200 {
+			t.Fatalf("save %d %v", r.status, r.body)
+		}
+		cfg = readConfig(t, f, restaurant)
+	}
+	write(func(m map[string]any) { setZone(m, cfg, "Terrace", false) })
+	for _, tab := range cfg.Tables {
+		if tab.Code == "T4" && (!tab.InService || tab.Status != "OUT_OF_SERVICE") {
+			t.Fatalf("paused preference %+v", tab)
+		}
+	}
+	if !cfg.Connections[0].IsActive {
+		t.Fatal("lost configured connection")
+	}
+	write(func(m map[string]any) { setZone(m, cfg, "Terrace", true) })
+	for _, tab := range cfg.Tables {
+		if tab.Code == "T4" && tab.Status != "AVAILABLE" {
+			t.Fatal("not restored")
+		}
+	}
+	write(func(m map[string]any) { tableRow(m, cfg, "T4")["archived"] = true })
+	snap, err := f.service.repository.floorSnapshot(context.Background(), queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range snap.Zones {
+		for _, tab := range z.Tables {
+			if tab.Code == "T4" {
+				t.Fatal("archived table on working floor")
+			}
+		}
+	}
+	if len(cfg.Tables) != 3 || len(cfg.Connections) != 1 {
+		t.Fatal("history/config removed")
+	}
+	write(func(m map[string]any) { tableRow(m, cfg, "T4")["archived"] = false })
+	write(func(m map[string]any) {
+		for i, z := range cfg.Zones {
+			if z.Name == "Terrace" {
+				m["zones"].([]any)[i].(map[string]any)["archived"] = true
+			}
+		}
+	})
+	snap, err = f.service.repository.floorSnapshot(context.Background(), queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, z := range snap.Zones {
+		if z.Name == "Terrace" {
+			t.Fatal("archived zone on floor")
+		}
+	}
+	write(func(m map[string]any) {
+		for i, z := range cfg.Zones {
+			if z.Name == "Terrace" {
+				m["zones"].([]any)[i].(map[string]any)["archived"] = false
+			}
+		}
+	})
+	if !cfg.Connections[0].IsActive {
+		t.Fatal("restore lost connection")
+	}
+	// A new service reads the same persistent archive/configuration state.
+	fresh, err := NewService(NewRepository(f.db)).FloorConfiguration(context.Background(), hostUser, restaurant)
+	if err != nil || len(fresh.Tables) != 3 {
+		t.Fatalf("fresh read %v", err)
 	}
 }

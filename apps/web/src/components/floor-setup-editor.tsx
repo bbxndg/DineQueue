@@ -40,6 +40,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
   const [target, setTarget] = useState<SetupQueue | null>(null);
   const [dialogError, setDialogError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const activationKeys = useRef(new Map<string, string>());
   const url = `/api/v1/host/restaurants/${encodeURIComponent(restaurantId)}/floor-configuration`;
 
@@ -138,30 +139,32 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
   const retireEdges = (d: Draft, touches: (c: DraftConnection) => boolean): Draft => ({
     ...d, connections: d.connections.filter(c => saved(c) || !touches(c)).map(c => (touches(c) ? { ...c, isActive: false } : c)),
   });
-  const setService = (ref: string, inService: boolean) => {
-    if (!draft) return;
-    const next = { ...draft, tables: draft.tables.map(t => (t.ref === ref ? { ...t, inService } : t)) };
-    if (inService) { setDraft(next); return; }
-    const touching = next.connections.filter(c => c.isActive && (c.aRef === ref || c.bRef === ref)).length;
-    if (touching) setNotice(`Its ${touching} approved connection${touching > 1 ? 's are' : ' is'} marked for retirement.`);
-    setDraft(retireEdges(next, c => c.aRef === ref || c.bRef === ref));
+  const setService = (ref: string, inService: boolean) => setTable(ref, { inService });
+  const setZoneActive = (ref: string, isActive: boolean) => update(d => ({ ...d, zones: d.zones.map(z => z.ref === ref ? { ...z, isActive } : z) }));
+  const archiveTable = (ref: string, archived: boolean) => {
+    if (busy || stale || cfg?.tables.find(t => t.id === ref)?.busy) return;
+    if (archived && !window.confirm('Archive this table? It will leave the working floor after Save changes. Its history and settings are kept.')) return;
+    setTable(ref, { archived });
   };
-  const setZoneActive = (ref: string, isActive: boolean) => {
-    if (!draft || !cfg) return;
-    const next = { ...draft, zones: draft.zones.map(z => (z.ref === ref ? { ...z, isActive } : z)) };
-    if (isActive) { setDraft(next); return; }
-    const idle = new Set(next.tables.filter(t => t.zoneRef === ref && !cfg.tables.find(c => c.id === t.ref)?.busy).map(t => t.ref));
-    setNotice('Idle tables in the deactivated zone were taken out of service and its connections marked for retirement.');
-    setDraft(retireEdges({ ...next, tables: next.tables.map(t => (idle.has(t.ref) ? { ...t, inService: false } : t)) }, c => c.zoneRef === ref));
+  const archiveZone = (ref: string, archived: boolean) => {
+    if (busy || stale || cfg?.tables.some(t => t.zoneId === ref && t.busy)) return;
+    if (archived && !window.confirm('Archive this zone and hide its tables from the working floor after Save changes? History and settings are kept.')) return;
+    update(d => ({ ...d, zones: d.zones.map(z => z.ref === ref ? { ...z, archived } : z) }));
   };
   const addZone = () => update(d => ({ ...d, zones: [...d.zones, { ref: nextKey('zone', d), name: '', isActive: true }] }));
-  const addTable = (zoneRef?: string) => update(d => {
-    const zone = d.zones.find(z => z.ref === zoneRef) ?? d.zones.find(z => z.isActive) ?? d.zones[0];
+  const addTable = (zoneRef?: string) => {
+    if (!draft) return undefined;
+    const ref = nextKey('table', draft);
+    update(d => {
+      const zone = d.zones.find(z => z.ref === zoneRef && !z.archived) ?? d.zones.find(z => z.isActive && !z.archived) ?? d.zones.find(z => !z.archived);
+      if (!zone) return d;
     let n = d.tables.length + 1;
-    while (d.tables.some(t => t.code.trim().toLowerCase() === `t${n}`)) n++;
-    const targetZone = zone?.ref ?? '';
-    return { ...d, tables: [...d.tables, { ref: nextKey('table', d), zoneRef: targetZone, code: `T${n}`, capacity: 2, inService: !!zone?.isActive, ...nextTablePosition(d, targetZone) }] };
-  });
+      while (d.tables.some(t => t.code.trim().toLowerCase() === `t${n}`)) n++;
+      const targetZone = zone?.ref ?? '';
+      return { ...d, tables: [...d.tables, { ref, zoneRef: targetZone, code: `T${n}`, capacity: 2, inService: !!zone?.isActive, ...nextTablePosition(d, targetZone) }] };
+    });
+    return ref;
+  };
   const removeNew = (ref: string) => update(d => ({
     ...d, zones: d.zones.filter(z => z.ref !== ref), tables: d.tables.filter(t => t.ref !== ref),
     connections: d.connections.filter(c => c.aRef !== ref && c.bRef !== ref && c.zoneRef !== ref),
@@ -220,7 +223,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
   }
 
   const currentById = new Map(cfg.tables.map(t => [t.id, t]));
-  const pickerTables = draft.tables.filter(t => t.zoneRef === picker.zoneRef && t.inService && !currentById.get(t.ref)?.busy);
+  const pickerTables = draft.tables.filter(t => t.zoneRef === picker.zoneRef && !t.archived && !draft.zones.find(z => z.ref === t.zoneRef)?.archived && t.inService && !currentById.get(t.ref)?.busy);
   const preview = pairPreview(draft, picker.aRef, picker.bRef);
   const pickerExists = draft.connections.some(c => c.isActive && ((c.aRef === picker.aRef && c.bRef === picker.bRef) || (c.aRef === picker.bRef && c.bRef === picker.aRef)));
 
@@ -245,10 +248,14 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
 
     <section aria-labelledby="zones-heading">
       <h2 id="zones-heading" className="text-2xl font-semibold">Zones</h2>
+      <p className="mt-2 text-sm">Active / In service pauses use temporarily and keeps connections. Archive hides an item while preserving history. Save changes to apply.</p>
+      <label className="mt-3 flex min-h-11 items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} />Show archived</label>
       <ul className="mt-3 space-y-3">
-        {draft.zones.map(z => <li key={z.ref} className="flex flex-wrap items-end gap-4 rounded border border-ink/20 bg-white p-3">
+        {draft.zones.filter(z => showArchived || !z.archived).map(z => <li key={z.ref} className="flex flex-wrap items-end gap-4 rounded border border-ink/20 bg-white p-3">
           <label className="min-w-56 flex-1">Zone name<input className={field} value={z.name} onChange={e => update(d => ({ ...d, zones: d.zones.map(v => (v.ref === z.ref ? { ...v, name: e.target.value } : v)) }))} /></label>
-          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={z.isActive} onChange={e => setZoneActive(z.ref, e.target.checked)} aria-label={`${z.name.trim() || 'New zone'} active`} />Active</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="h-5 w-5" checked={z.isActive} disabled={!!z.archived} onChange={e => setZoneActive(z.ref, e.target.checked)} aria-label={`${z.name.trim() || 'New zone'} active`} />Active</label>
+          {z.archived && <span className="text-sm font-semibold">Archived</span>}
+          {!isNew(z.ref) && <button type="button" className={button} disabled={busy || !!stale || cfg.tables.some(t => t.zoneId === z.ref && t.busy)} onClick={() => archiveZone(z.ref, !z.archived)}>{z.archived ? 'Restore zone' : 'Archive zone'}</button>}
           {isNew(z.ref) && <button type="button" className={button} disabled={draft.tables.some(t => t.zoneRef === z.ref)} onClick={() => removeNew(z.ref)}>Remove new zone</button>}
         </li>)}
       </ul>
@@ -257,19 +264,22 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
 
     <section aria-labelledby="tables-heading">
       <h2 id="tables-heading" className="text-2xl font-semibold">Tables</h2>
-      <p className="mt-1 text-sm">Arrange tables on the map below, then Save layout. To change names, seats or service status, select a table and choose Edit table details.</p>
-      <FloorLayoutEditor add={addTable} save={save} canSave={!busy && dirty && problems.length === 0 && !stale} draft={draft} disabled={busy || !!stale} move={(ref, positionX, positionY) => setTable(ref, { positionX, positionY })} inspect={ref => {
+      <p className="mt-1 text-sm">Arrange tables on the map below, then Save layout. Select a table to adjust seats beside the map. Use Edit table details for its name or service status.</p>
+      <FloorLayoutEditor archive={ref => archiveTable(ref, true)} setCapacity={(ref, capacity) => setTable(ref, { capacity })} isBusy={ref => !!currentById.get(ref)?.busy} add={addTable} save={save} canSave={!busy && dirty && problems.length === 0 && !stale} draft={draft} disabled={busy || !!stale} move={(ref, positionX, positionY) => setTable(ref, { positionX, positionY })} inspect={ref => {
         const row = document.getElementById(`setup-table-${ref}`);
         row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
         row?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus({ preventScroll: true });
       }} />
       <ul className="mt-3 space-y-3">
-        {draft.tables.map(t => {
+        {draft.tables.filter(t => showArchived || (!t.archived && !draft.zones.find(z => z.ref === t.zoneRef)?.archived)).map(t => {
           const current = currentById.get(t.ref);
-          const locked = !!current?.busy;
+          const locked = !!current?.busy || !!t.archived;
           const label = t.code.trim() || 'new table';
           return <li id={`setup-table-${t.ref}`} key={t.ref} className="rounded border border-ink/20 bg-white p-3" aria-label={`Table ${label}`}>
-            {locked && <p className="mb-2 text-sm font-semibold">Busy ({current!.status.toLowerCase().replace('_', ' ')}): only the position can change until it is released.</p>}
+            {current?.busy && <p className="mb-2 text-sm font-semibold">Busy ({current!.status.toLowerCase().replace('_', ' ')}): only the position can change until it is released.</p>}
+            {draft.zones.find(z => z.ref === t.zoneRef)?.archived && <p className="mb-2 text-sm">Its zone is archived; restore the zone to return this table to the working floor.</p>}
+            {t.archived && <p className="mb-2 text-sm font-semibold">Archived</p>}
+            {!isNew(t.ref) && <button type="button" className={`${button} mb-3`} disabled={busy || !!stale || !!current?.busy || (!t.archived && !!draft.zones.find(z => z.ref === t.zoneRef)?.archived)} onClick={() => archiveTable(t.ref, !t.archived)}>{t.archived ? 'Restore table' : 'Archive table'}</button>}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label>Code<input className={field} value={t.code} disabled={locked} onChange={e => setTable(t.ref, { code: e.target.value })} aria-label={`Code for ${label}`} /></label>
               <label>Zone<select className={field} value={t.zoneRef} disabled={locked || !!current?.zoneLocked} onChange={e => update(d => retireEdges({ ...d, tables: d.tables.map(v => (v.ref === t.ref ? { ...v, zoneRef: e.target.value } : v)) }, c => c.aRef === t.ref || c.bRef === t.ref))} aria-label={`Zone for ${label}`}>
@@ -290,7 +300,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
           </li>;
         })}
       </ul>
-      <button type="button" className={`${button} mt-3`} onClick={() => addTable()} disabled={!draft.zones.length || draft.tables.length >= 200}>Add table</button>
+      <button type="button" className={`${button} mt-3`} onClick={() => addTable()} disabled={!draft.zones.some(z => !z.archived) || draft.tables.length >= 200}>Add table</button>
     </section>
 
     <section aria-labelledby="connections-heading">
@@ -313,7 +323,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
         <div className="grid gap-3 sm:grid-cols-3">
           <label>Connection zone<select className={field} value={picker.zoneRef} onChange={e => setPicker({ zoneRef: e.target.value, aRef: '', bRef: '' })}>
             <option value="">Choose a zone</option>
-            {draft.zones.filter(z => z.isActive).map(z => <option key={z.ref} value={z.ref}>{zoneName(z.ref)}</option>)}
+            {draft.zones.filter(z => z.isActive && !z.archived).map(z => <option key={z.ref} value={z.ref}>{zoneName(z.ref)}</option>)}
           </select></label>
           <label>First table<select className={field} value={picker.aRef} disabled={!picker.zoneRef} onChange={e => setPicker(p => ({ ...p, aRef: e.target.value }))}>
             <option value="">Choose a table</option>

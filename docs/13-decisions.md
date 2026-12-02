@@ -340,3 +340,11 @@ The user requested nearby horizontal/vertical pairs and three-table L groups, wh
 ## User-directed public queue board — 1 December 2026
 
 The user authorized adding WAITING ticket codes to the enabled public display, in joined_at/ID order, alongside the current call. Highlight the latest call; retain any other CALLED records if supported by a future lifecycle. The current database enforces one CALLED record per queue; this change does not relax it. Display only code/status, never customer identity or private identifiers. Explain that readiness and available tables determine calling order. Completed/seated and other terminal records are excluded. Existing default-off, grants, no-store, polling and failure clearing remain. This supersedes the CALLED-only DTO above, without changing queue selection rules.
+
+## User-directed reversible floor archive — 3 December 2026
+
+Separate temporary availability from archive. Both retain identities, history and configured connections; archived resources leave the working floor and can be restored through Show archived. Persist desired service separately from operational status so reopening a zone after Save/reload restores eligible idle tables, while individually paused/archived children stay unavailable. Busy/claimed groups prohibit archive/pause under the existing transaction lock. No hard deletion of saved inventory. This replaces automatic connection retirement when merely pausing a zone/table.
+
+## Public display ticket identity across dates — 3 December 2026
+
+The audit reproduced a valid repeated daily ticket number making the public board unavailable. Preserve outstanding tickets across service dates and publish the stored service date alongside each code/status, using `(serviceDate,ticketCode)` for validation/render identity. This changes the public allowlist to include only the date (no clock timestamp, private ID or customer identity), disambiguates called and waiting tickets visibly, and leaves rollover handling/queue selection unchanged. No schema migration or deletion of old tickets.

@@ -10,7 +10,11 @@ test('S2 floor: capacities, approved pair, keyboard/list selection and responsiv
     await page.goto(`/host/floor?queueId=${queue}`);
     await expect(page.getByRole('heading', { name: 'Restaurant floor', exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'Zone', exact: true }).selectOption({ label: 'Terrace' });
-    await expect(page.getByText('T4 + T5; T5 + T6', { exact: true })).toBeVisible();
+    const floor = await (await page.request.get(`/api/v1/host/queues/${queue}/floor`)).json();
+    const terrace = floor.zones.find((z: { name: string }) => z.name === 'Terrace');
+    const codes = new Map(terrace.tables.map((t: { id: string; code: string }) => [t.id, t.code]));
+    expect(terrace.connections.map((c: { tableIds: string[] }) => c.tableIds.map(id => codes.get(id)).sort().join(' + ')).sort()).toEqual(['T4 + T5', 'T5 + T6']);
+    await expect(page.getByLabel('Terrace table map', { exact: true }).locator('line')).toHaveCount(2);
     await page.getByRole('button', { name: 'T4, 6 seats, available', exact: true }).click();
     await page.getByRole('button', { name: 'T5, 4 seats, available', exact: true }).click();
     await expect(page.getByLabel('Selected tables', { exact: true })).toContainText('T4 + T5 · 10 seats total');
@@ -29,7 +33,7 @@ test('S2 floor: capacities, approved pair, keyboard/list selection and responsiv
     await page.screenshot({ path: '/tmp/dq-s2-floor-evidence/floor-mobile.png', fullPage: true });
     await page.getByRole('combobox', { name: 'Zone', exact: true }).selectOption({ label: 'Private' });
     await expect(page.getByLabel('Selected tables', { exact: true })).toContainText('No tables selected');
-    await expect(page.getByText('None. Tables in this zone cannot be combined.', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Private table map', { exact: true }).locator('line')).toHaveCount(0);
   });
 });
 

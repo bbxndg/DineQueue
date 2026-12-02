@@ -292,3 +292,7 @@ No unverified “live” or AI-generated wait time claims. ETA is optional, must
 ### S3 analytical coverage refinement
 
 The formulas above describe intended metrics. [The S3 interface contract](features/sprint3-ui-api-data.md#cohorts-and-formulas) freezes the proposed date cohorts, nullable metrics, exclusions and coverage rules before implementation. Unknown historical in-service table-time and shared-floor queue denominators yield unavailable utilization with a reason. Never reconstruct opening hours or backdate inventory snapshots. Ticket COMPLETED is not proof of dining checkout.
+
+## Floor setup archive and pause revision (3 December 2026)
+
+The configuration GET/PUT exposes boolean `archived` on zones/tables. Existing request bodies may omit it (false); malformed values remain rejected. Explicit migration `0013_floor_archive.sql` adds archive flags and nullable `configured_in_service` (NULL means use the existing operational status until configured). The same versioned full-snapshot transaction, grants, audit and busy guards apply. Archive preserves IDs/history and configuration; no DELETE endpoint exists. Working-floor reads exclude archived zones/tables. Temporary Active/In service changes retain previously approved connections and desired service flags; operational table status becomes OUT_OF_SERVICE until eligible for use again. A saved archive/restore or pause/resume invalidates old previews through the layout version.

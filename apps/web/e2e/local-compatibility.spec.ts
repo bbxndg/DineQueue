@@ -308,10 +308,52 @@ test('floor setup: Add table here targets the selected layout zone and saves thr
     await page.getByRole('combobox', { name: 'Layout zone', exact: true }).selectOption({ label: 'Second' });
     await page.getByRole('button', { name: 'Add table here', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Move table T1', exact: true })).toBeVisible();
+    await page.getByRole('combobox', { name: 'Seats for selected table', exact: true }).selectOption('6');
+    await expect(page.getByRole('button', { name: 'Move table T1', exact: true })).toContainText('6 seats');
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(page.getByText('Layout version 3 · All changes saved')).toBeVisible();
     const saved = await (await page.request.get(f.root)).json();
     expect(saved.tables).toHaveLength(1);
+    expect(saved.tables[0].capacity).toBe(6);
     expect(saved.tables[0].zoneId).toBe(saved.zones.find((z: { name: string }) => z.name === 'Second').id);
+  });
+});
+
+test('floor setup: pause and Archive/Restore survive saving without losing approved connections', async ({ browser }) => {
+  await withRestaurant(browser, async f => {
+    const page = f.host.page;
+    const initial = await (await page.request.get(f.root)).json();
+    expect((await page.request.put(f.root, { headers: headers(f.host), data: {
+      expectedLayoutVersion: initial.layoutVersion,
+      zones: [{ key: 'main', name: 'Main', isActive: true }, { key: 'other', name: 'Other', isActive: true }],
+      tables: ['one', 'two'].map((key, i) => ({ key, zoneRef: { key: 'main' }, code: `T${i + 1}`, capacity: 2, inService: true, positionX: 20 + i * 50, positionY: 50 })),
+      connections: [{ zoneRef: { key: 'main' }, tableARef: { key: 'one' }, tableBRef: { key: 'two' }, isActive: true }],
+    } })).status()).toBe(200);
+    page.on('dialog', d => d.accept());
+    const load = async () => { await page.goto(f.url); await page.getByRole('combobox', { name: 'Layout zone', exact: true }).selectOption({ label: 'Main' }); };
+    const save = async () => {
+      const response = page.waitForResponse(r => r.url().endsWith(f.root) && r.request().method() === 'PUT');
+      await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+      expect((await response).status()).toBe(200);
+      await expect(page.getByText(/All changes saved/)).toBeVisible();
+    };
+    await load();
+    await page.getByRole('checkbox', { name: 'Main active', exact: true }).uncheck(); await save(); await load();
+    await expect(page.getByRole('checkbox', { name: 'Main active', exact: true })).not.toBeChecked();
+    await page.getByRole('checkbox', { name: 'Main active', exact: true }).check(); await save(); await load();
+    await expect(page.getByLabel('Editable floor map', { exact: true }).locator('line')).toHaveCount(1);
+    const row = page.getByRole('listitem', { name: 'Table T1', exact: true });
+    await row.getByRole('button', { name: 'Archive table', exact: true }).click(); await save(); await load();
+    await expect(row).toHaveCount(0);
+    await page.getByRole('checkbox', { name: 'Show archived', exact: true }).check();
+    await row.getByRole('button', { name: 'Restore table', exact: true }).click(); await save(); await load();
+    await expect(page.getByLabel('Editable floor map', { exact: true }).locator('line')).toHaveCount(1);
+    const zone = page.locator('li').filter({ has: page.getByRole('checkbox', { name: 'Main active', exact: true }) });
+    await zone.getByRole('button', { name: 'Archive zone', exact: true }).click(); await save(); await page.goto(f.url);
+    await expect(page.getByRole('checkbox', { name: 'Main active', exact: true })).toHaveCount(0);
+    await page.getByRole('checkbox', { name: 'Show archived', exact: true }).check();
+    await page.locator('li').filter({ has: page.getByRole('checkbox', { name: 'Main active', exact: true }) }).getByRole('button', { name: 'Restore zone' }).click();
+    await save(); await load();
+    await expect(page.getByLabel('Editable floor map', { exact: true }).locator('line')).toHaveCount(1);
   });
 });

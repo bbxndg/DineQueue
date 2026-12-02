@@ -175,3 +175,35 @@ test('P01 settings persist across an API restart on the same database', async ({
     expect((await f.host.page.request.get(`/api/v1/public/displays/${slug}/now-serving`)).status()).toBe(200);
   });
 });
+
+test('public display: reused daily numbers remain visible with distinct service dates', async ({ browser }) => {
+  await withQueue(browser, async (f, cleanup) => {
+    grantAndCleanup(f, cleanup);
+    const slug = slugFor(f.queue);
+    await enableDisplay(f, slug);
+    const first = await join(f.customer, f.queue);
+    await setReady(f.customer, first.id, true);
+    await hostPost(f.host, f.queue, '/call-next');
+    const other = await addUser(browser, 'CUSTOMER', cleanup);
+    const second = await join(other, f.queue);
+    sql(`UPDATE queue_entries SET service_date='2026-12-02' WHERE id='${first.id}';
+      UPDATE queue_entries SET service_date='2026-12-03',sequence_number=1 WHERE id='${second.id}';`);
+    const anonymous = await browser.newContext();
+    cleanup.push(async () => { await anonymous.close(); });
+    const page = await anonymous.newPage();
+    await page.goto(`/public/now-serving/${slug}`);
+    await expect(page.getByTestId('called-code')).toHaveText(first.ticketCode);
+    await expect(page.getByTestId('waiting-code')).toHaveText(first.ticketCode);
+    await expect(page.getByTestId('called-date')).toHaveText('Service date: 2026-12-02');
+    await expect(page.getByTestId('waiting-date')).toHaveText('Service date: 2026-12-03');
+    await expect(page.getByText('Display unavailable. Trying again shortly.')).toHaveCount(0);
+    // The same pair of numbers must also work when both parties are still waiting.
+    sql(`UPDATE queue_entries SET status='WAITING',called_at=NULL,called_by=NULL WHERE id='${first.id}';`);
+    await expect(page.getByTestId('waiting-code')).toHaveText([first.ticketCode, first.ticketCode], AUTO);
+    await expect(page.getByTestId('waiting-date')).toHaveText(['Service date: 2026-12-02', 'Service date: 2026-12-03']);
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  });
+});

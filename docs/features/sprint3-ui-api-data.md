@@ -86,11 +86,11 @@ Implementation and actual checks are recorded in [Feat 4 results](../testing/spr
 
 ## 4. Public display
 
-1 December 2026 user-authorized extension: show all CALLED codes, latest called_at first (ID tie-break), and all WAITING codes in joined_at/ID order from the same SQL snapshot. Highlight the latest call and retain other calls; seated/completed, cancelled and no-show tickets are excluded. Waiting order is not a promise of next call: readiness and available tables still control selection. Only code/status are public; no names, IDs, party sizes, readiness or timestamps. Existing display settings, default-off and polling/error behavior remain.
+1 December 2026 user-authorized extension: show all CALLED codes, latest called_at first (ID tie-break), and all WAITING codes in joined_at/ID order from the same SQL snapshot. Highlight the latest call and retain other calls; seated/completed, cancelled and no-show tickets are excluded. Waiting order is not a promise of next call: readiness and available tables still control selection. Only code/status and serviceDate are public; no names, IDs, party sizes, readiness or clock timestamps. Existing display settings, default-off and polling/error behavior remain.
 
 | Method/path | Inputs | Success / access |
 |---|---|---|
-| GET `/public/displays/{slug}/now-serving` | slug `[a-z0-9][a-z0-9-]{2,63}` | 200 `{tickets:[{ticketCode,status:"CALLED"}],waiting:[{ticketCode,status:"WAITING"}]}`; no auth required; disabled/missing404 |
+| GET `/public/displays/{slug}/now-serving` | slug `[a-z0-9][a-z0-9-]{2,63}` | 200 `{tickets:[{ticketCode,status:"CALLED",serviceDate}],waiting:[{ticketCode,status:"WAITING",serviceDate}]}`; no auth required; disabled/missing404 |
 | PUT `/host/queues/{queueId}/display-settings` | expectedVersion, enabled, slug | Configuration grant + queue grant; 200 `{enabled,slug,version}` |
 
 Page `/public/now-serving/{slug}`. Distinct globally unique slugs and enable flag/version live in a new queue-display configuration table, disabled by default. Claiming a slug is not an authorization mechanism. Enable settings require CSRF/Origin, current version and scoped permission. Duplicate slug/stale version returns409. Public reads use a dedicated field allowlist, no cookies/CSRF token/private DTO fields. No store/cache of current-call data in the browser or shared HTTP caches. Rate and timeout controls still apply. No matching display is publicly discoverable from a private queue ID.
@@ -161,3 +161,23 @@ As recorded in the decision register, three collinear tables cannot be selected 
 ### Visual position editing — user request, 1 December 2026
 
 `/host/floor/setup` now exposes zone-scoped draft dragging through Pointer Events (mouse/touch), pointer capture/cancel, arrow keys and optional 5% snapping. Shift moves by 10 coordinate units; without snapping arrows move by one. All coordinates remain bounded to 0–100. Escape restores the draft position at drag start. Moving a busy table edits only its position; existing server permission, busy-field and stale-layout checks still apply to Save. No drag action writes directly to the API or creates/removes approved edges. Advanced position inputs remain available in collapsible table details. Existing unsaved-navigation warnings, explicit Save/Discard, connection picker and separate seating activation are reused.
+
+### Floor setup quick seat editing — 3 December 2026
+
+User-requested convenience: Add table here selects the new draft table immediately and exposes its capacity selector (1–8 seats) above the map. Selecting any existing table exposes the same control, disabled for busy tables or while saving/stale. Edits share the existing draft and validation with the detailed form; Save changes remains the only persistence action. New tables retain the initial two-seat default. No API, grant or transaction changes.
+
+Local verification: lint and typecheck passed. Playwright on localhost verified auto-selection, changing 2 to 8 seats in the draft/map, Edit table details focus, 1280px/360px overflow checks and reload discarding unsaved edits. The test used a temporary Host session, removed afterward; no layout was saved. The repository browser save/persistence assertion was extended for 6 seats but was not run in this task. Screenshots: `/tmp/dq-quick-seats-{1280,360}.png`.
+
+### Archive and temporary suspension — 3 December 2026
+
+User-authorized revision: configuration zones/tables accept an optional boolean `archived` (default false), returned explicitly by GET. Archive is a reversible, versioned layout edit using the existing scoped PUT/CSRF/Origin/locking/audit path. No DELETE or identity reuse. Archived zones hide their child tables from the working floor; archived tables are excluded individually. Show archived reveals them in setup and Restore returns them after Save. Unsaved new rows still use Remove.
+
+Temporary zone Active / table In service settings keep configured connections and service preferences across Save/reload. Migration 0013 adds archive flags and a nullable configured_in_service preference: legacy/tools rows fall back to operational status until configured. Operational status remains authoritative for allocation; paused/archived inventory becomes OUT_OF_SERVICE, while restoration resumes only items whose saved service preference was enabled. Independently archived/paused children remain so. Paused graph edges are retained as approved configuration, but unavailable members never qualify for matching. New/re-approved edges still require usable endpoints in an active zone.
+
+Archive, pause or restore never changes HELD/OCCUPIED/DIRTY/CLEANING states. Busy tables/claims prevent archiving or disabling the containing zone; the server checks under the floor lock and rejects atomically. Existing history/labels, full-snapshot checks and stale-layout handling remain. Limits still count archived identities.
+
+UI: explicit confirmation for Archive, draft edits only until Save; Show archived defaults off. Selected-table capacity editing remains available beside the map. Older deactivation text above describes the earlier retirement semantics and is superseded by this revision. Migration is additive and must run explicitly before deploying the updated API.
+
+### Public display daily-number identity — 3 December 2026
+
+Bug-fix contract: each called/waiting public entry now includes `serviceDate` as the stored restaurant-local `YYYY-MM-DD` date, in addition to ticketCode/status. Ticket numbers remain daily numbers; entry identity for display validation and rendering is `(serviceDate,ticketCode)`. Show the date beside each code, including the current call, so an unfinished previous-date ticket is not discarded or confused with a newer one. Reject duplicate identities on the same service date and malformed/missing dates. Preserve current ordering and terminal-state exclusion. No private UUID, customer identity, clock timestamp or new authorization is exposed; the explicitly public date is the only new field. No database migration, rollover cleanup or queue-selection change is needed.

@@ -12,7 +12,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-	"time"
 
 	"dinequeue.local/api/internal/auth"
 	"github.com/google/uuid"
@@ -137,7 +136,7 @@ func TestF12PublicDisplayLifecycle(t *testing.T) {
 		t.Fatalf("enable %d %s", r.status, r.body)
 	}
 	pub := publicDisplay(t, f, "front-door", "")
-	want := fmt.Sprintf(`{"tickets":[{"ticketCode":%q,"status":"CALLED"}],"waiting":[]}`, code)
+	want := fmt.Sprintf(`{"tickets":[{"serviceDate":%q,"ticketCode":%q,"status":"CALLED"}],"waiting":[]}`, called.body["serviceDate"], code)
 	if pub.status != 200 || string(pub.body) != want {
 		t.Fatalf("enabled %d %s want %s", pub.status, pub.body, want)
 	}
@@ -220,14 +219,14 @@ func TestF12PublicResponsesExposeNoPrivateData(t *testing.T) {
 	private = append(private, emails...)
 	private = append(private, names...)
 	private = append(private, auth.DemoQueueID, demoRestaurant, called.body["id"].(string), host, customer1, token, auth.CSRFToken(token),
-		waiting.body["id"].(string), "Walk-in Dining", "DineQueue Demo", "joinedAt", "calledAt", "queueId", "customerId", "partySize", "isReady", fmt.Sprint(time.Now().Year())+"-")
+		waiting.body["id"].(string), "Walk-in Dining", "DineQueue Demo", "joinedAt", "calledAt", "queueId", "customerId", "partySize", "isReady")
 	// Success, unknown, disabled-equivalent and malformed responses, with and without a session cookie.
 	cases := []struct {
 		slug    string
 		status  int
 		allowed []string
 	}{
-		{"lobby-1", 200, []string{"tickets", "tickets.status", "tickets.ticketCode", "waiting", "waiting.status", "waiting.ticketCode"}},
+		{"lobby-1", 200, []string{"tickets", "tickets.serviceDate", "tickets.status", "tickets.ticketCode", "waiting", "waiting.serviceDate", "waiting.status", "waiting.ticketCode"}},
 		{"no-such-display", 404, []string{"error", "error.code", "error.message", "error.requestId"}},
 		{"BAD", 400, []string{"error", "error.code", "error.message", "error.requestId"}},
 	}
@@ -457,5 +456,34 @@ func TestF12PublicWaitingOrder(t *testing.T) {
 	out, err = f.service.NowServing(context.Background(), "waiting-board")
 	if err != nil || len(out.Tickets) != 1 || out.Tickets[0].TicketCode != second.body["ticketCode"] || len(out.Waiting) != 1 || out.Waiting[0].TicketCode != third.body["ticketCode"] {
 		t.Fatalf("transition %+v %v", out, err)
+	}
+}
+
+func TestF12PublicDisplayDistinguishesDailyNumbers(t *testing.T) {
+	f := setup(t)
+	token := displayHost(t, f)
+	first := joinAs(t, f)
+	if r := hostCall(t, f, "POST", hostPath(auth.DemoQueueID, "/call-next"), session(t, f, host), true); r.status != 200 {
+		t.Fatal(r.status)
+	}
+	second := joinAs(t, f)
+	if err := f.db.Exec(`UPDATE queue_entries SET service_date=service_date+1,sequence_number=1,joined_at=joined_at+interval '1 day' WHERE id=?`, second.body["id"]).Error; err != nil {
+		t.Fatal(err)
+	}
+	if r := putDisplay(t, f, auth.DemoQueueID, token, displayBody(0, true, "date-boundary"), true); r.status != 200 {
+		t.Fatal(r.status)
+	}
+	r := publicDisplay(t, f, "date-boundary", "")
+	if r.status != 200 {
+		t.Fatal(r.status)
+	}
+	payload := r.json(t)
+	called := payload["tickets"].([]any)[0].(map[string]any)
+	waiting := payload["waiting"].([]any)[0].(map[string]any)
+	if called["ticketCode"] != first.body["ticketCode"] || waiting["ticketCode"] != called["ticketCode"] {
+		t.Fatalf("wrong test codes %s", r.body)
+	}
+	if called["serviceDate"] == nil || waiting["serviceDate"] == nil || called["serviceDate"] == waiting["serviceDate"] {
+		t.Fatalf("daily numbers not distinguished: %s", r.body)
 	}
 }

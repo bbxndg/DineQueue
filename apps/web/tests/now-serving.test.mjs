@@ -5,12 +5,12 @@ import { parseNowServing, readNowServing, displaySlugPattern } from '../src/lib/
 
 test('parseNowServing accepts only {tickets:[{ticketCode,status:"CALLED"}]}', () => {
   assert.deepEqual(parseNowServing({ tickets: [], waiting: [] }), { tickets: [], waiting: [] });
-  assert.deepEqual(parseNowServing({ tickets: [{ ticketCode: 'A-001', status: 'CALLED' }], waiting: [] }), { tickets: [{ ticketCode: 'A-001', status: 'CALLED' }], waiting: [] });
+  assert.deepEqual(parseNowServing({ tickets: [{ ticketCode: 'A-001', serviceDate: '2026-12-03', status: 'CALLED' }], waiting: [] }), { tickets: [{ ticketCode: 'A-001', serviceDate: '2026-12-03', status: 'CALLED' }], waiting: [] });
   for (const bad of [
     null, [], {}, { tickets: null }, { tickets: [], queueId: 'x' },
-    { tickets: [{ ticketCode: 'A-001', status: 'WAITING' }] },
-    { tickets: [{ ticketCode: 'A-001', status: 'CALLED', id: 'x' }] },
-    { tickets: [{ ticketCode: '', status: 'CALLED' }] },
+    { tickets: [{ ticketCode: 'A-001', serviceDate: '2026-12-03', status: 'WAITING' }] },
+    { tickets: [{ ticketCode: 'A-001', serviceDate: '2026-12-03', status: 'CALLED', id: 'x' }] },
+    { tickets: [{ ticketCode: '', serviceDate: '2026-12-03', status: 'CALLED' }] },
   ]) {
     assert.throws(() => parseNowServing(bad), err => err.name === 'InvalidResponse', JSON.stringify(bad));
   }
@@ -39,9 +39,28 @@ test('slug pattern matches the API contract', () => {
 });
 
 test('waiting codes require the exact allowlist and cannot duplicate called codes', () => {
-  const valid = { tickets: [{ticketCode:'A-002',status:'CALLED'}], waiting: [{ticketCode:'A-001',status:'WAITING'}] };
+  const valid = { tickets: [{ticketCode:'A-002',serviceDate:'2026-12-03',status:'CALLED'}], waiting: [{ticketCode:'A-001',serviceDate:'2026-12-03',status:'WAITING'}] };
   assert.deepEqual(parseNowServing(valid), valid);
-  for (const waiting of [null, [{ticketCode:'A-002',status:'WAITING'}], [{ticketCode:'A-003',status:'CALLED'}], [{ticketCode:'A-003',status:'WAITING',customerId:'secret'}]]) {
+  for (const waiting of [null, [{ticketCode:'A-002',serviceDate:'2026-12-03',status:'WAITING'}], [{ticketCode:'A-003',serviceDate:'2026-12-03',status:'CALLED'}], [{ticketCode:'A-003',serviceDate:'2026-12-03',status:'WAITING',customerId:'secret'}]]) {
     assert.throws(() => parseNowServing({...valid, waiting}), {name:'InvalidResponse'});
   }
+});
+
+test('daily ticket numbers may repeat across service dates, including called versus waiting', () => {
+  for (const called of [false, true]) {
+    const older = { ticketCode: 'A-001', status: called ? 'CALLED' : 'WAITING', serviceDate: '2026-12-02' };
+    const newer = { ticketCode: 'A-001', status: 'WAITING', serviceDate: '2026-12-03' };
+    const snapshot = { tickets: called ? [older] : [], waiting: called ? [newer] : [older, newer] };
+    assert.deepEqual(parseNowServing(snapshot), snapshot);
+  }
+});
+
+test('public date identities reject impossible/missing dates and same-date duplicate codes', () => {
+ const ticket={ticketCode:'A-001',serviceDate:'2026-12-03',status:'WAITING'};
+ for(const serviceDate of [undefined,null,'2026-02-29','2026-04-31','2026-00-01','2026-13-01','0000-01-01','2026-12-03T00:00:00Z','2026-2-01']) {
+  assert.throws(()=>parseNowServing({tickets:[],waiting:[{...ticket,serviceDate}]}),{name:'InvalidResponse'});
+ }
+ assert.throws(()=>parseNowServing({tickets:[],waiting:[ticket,ticket]}),{name:'InvalidResponse'});
+ assert.throws(()=>parseNowServing({tickets:[{...ticket,status:'CALLED'}],waiting:[ticket]}),{name:'InvalidResponse'});
+ assert.deepEqual(parseNowServing({tickets:[],waiting:[{...ticket,serviceDate:'2024-02-29'}]}).waiting[0].serviceDate,'2024-02-29');
 });

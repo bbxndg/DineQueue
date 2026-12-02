@@ -53,14 +53,15 @@ type DisplaySettingsUpdate struct {
 	Slug            string
 }
 
-// PublicNowServing is the only public shape: no IDs, names, times or session data.
+// PublicNowServing exposes code/status and the restaurant-local service date, never private IDs or clock timestamps.
 type PublicNowServing struct {
 	Tickets []PublicCalledTicket `json:"tickets"`
 	Waiting []PublicCalledTicket `json:"waiting"`
 }
 type PublicCalledTicket struct {
-	TicketCode string `json:"ticketCode"`
-	Status     string `json:"status"`
+	ServiceDate string `json:"serviceDate"`
+	TicketCode  string `json:"ticketCode"`
+	Status      string `json:"status"`
 }
 
 // ParseDisplaySettingsUpdate requires exactly expectedVersion (integer >= 0),
@@ -223,8 +224,9 @@ func (s *Service) NowServing(ctx context.Context, slug string) (PublicNowServing
 		TicketPrefix   string
 		SequenceNumber *int
 		Status         string
+		ServiceDate    string
 	}
-	err := s.repository.db.WithContext(ctx).Raw(`SELECT q.ticket_prefix, e.sequence_number, e.status
+	err := s.repository.db.WithContext(ctx).Raw(`SELECT q.ticket_prefix, e.sequence_number, e.status, e.service_date::text AS service_date
  FROM queue_display_settings d JOIN service_queues q ON q.id=d.queue_id
  LEFT JOIN queue_entries e ON e.queue_id=d.queue_id AND e.status IN ('CALLED','WAITING')
  WHERE d.slug=? AND d.enabled ORDER BY CASE WHEN e.status='CALLED' THEN 0 ELSE 1 END,
@@ -238,7 +240,7 @@ func (s *Service) NowServing(ctx context.Context, slug string) (PublicNowServing
 	}
 	for _, row := range rows {
 		if row.SequenceNumber != nil {
-			ticket := PublicCalledTicket{TicketCode: TicketCode(row.TicketPrefix, *row.SequenceNumber), Status: row.Status}
+			ticket := PublicCalledTicket{ServiceDate: row.ServiceDate, TicketCode: TicketCode(row.TicketPrefix, *row.SequenceNumber), Status: row.Status}
 			if row.Status == "CALLED" {
 				out.Tickets = append(out.Tickets, ticket)
 			} else {

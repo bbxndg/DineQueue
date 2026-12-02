@@ -45,10 +45,11 @@ export function NowServingBoard({ slug }: { slug: string }) {
             : <>
               <p className="text-sm font-semibold uppercase tracking-widest">Latest call · Please come to the host</p>
               <p className="mt-4 break-words text-6xl font-bold tracking-tight sm:text-8xl" data-testid="called-code">{view.data.tickets[0].ticketCode}</p>
+              <p className="mt-3 text-sm" data-testid="called-date">Service date: {view.data.tickets[0].serviceDate}</p>
               {view.data.tickets.length > 1 && <div className="mt-8 border-t border-white/30 pt-5">
                 <h2 className="text-lg font-semibold">Also being called</h2>
                 <ul aria-label="Other called tickets" className="mt-3 flex flex-wrap gap-4">
-                  {view.data.tickets.slice(1).map(t => <li key={t.ticketCode} className="rounded-xl border border-white/40 px-4 py-2 text-3xl font-semibold" data-testid="called-code">{t.ticketCode}</li>)}
+                  {view.data.tickets.slice(1).map(t => <li key={`${t.serviceDate}:${t.ticketCode}`} className="rounded-xl border border-white/40 px-4 py-2 text-3xl font-semibold" ><span data-testid="called-code">{t.ticketCode}</span><span className="mt-1 block text-sm font-normal" data-testid="called-date">Service date: {t.serviceDate}</span></li>)}
                 </ul>
               </div>}
             </>}
@@ -57,7 +58,7 @@ export function NowServingBoard({ slug }: { slug: string }) {
           <h2 id="waiting-heading" className="text-2xl font-semibold">Waiting ({view.data.waiting.length})</h2>
           <p className="mt-2 text-sm">Listed in join order. Calls depend on party readiness and available tables; this is not a guaranteed calling order.</p>
           {view.data.waiting.length === 0 ? <p className="mt-6">No parties are waiting.</p> : <ol aria-label="Waiting tickets" className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {view.data.waiting.map(t => <li key={t.ticketCode} className="rounded-xl border border-wine/20 bg-wine/5 px-4 py-4 text-center text-2xl font-semibold" data-testid="waiting-code">{t.ticketCode}</li>)}
+            {view.data.waiting.map(t => <li key={`${t.serviceDate}:${t.ticketCode}`} className="rounded-xl border border-wine/20 bg-wine/5 px-4 py-4 text-center text-2xl font-semibold" ><span data-testid="waiting-code">{t.ticketCode}</span><span className="mt-1 block text-sm font-normal" data-testid="waiting-date">Service date: {t.serviceDate}</span></li>)}
           </ol>}
         </section>
       </div>}

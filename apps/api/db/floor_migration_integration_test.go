@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"dinequeue.local/api/internal/platform/postgres"
 	"github.com/google/uuid"
@@ -100,6 +101,8 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 		}
 		before[table] = data
 	}
+	var migrationStart time.Time
+	database.Raw("SELECT clock_timestamp()").Scan(&migrationStart)
 	if err := Migrate(ctx, database); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +113,7 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 		var actual string
 		projection := "to_jsonb(t)"
 		if table == "queue_entries" {
-			projection = "to_jsonb(t) - ARRAY['cancelled_at','cancelled_by','no_show_at','no_show_by','no_show_reason']"
+			projection = "to_jsonb(t) - ARRAY['cancel_reason','cancelled_at','cancelled_by','no_show_at','no_show_by','no_show_reason']"
 		}
 		if err := database.Raw("SELECT jsonb_agg(" + projection + " ORDER BY (" + projection + ")::text)::text FROM " + table + " t").Scan(&actual).Error; err != nil {
 			t.Fatal(err)
@@ -126,8 +129,25 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 	}
 	var versions int64
 	database.Table("schema_migrations").Count(&versions)
-	if versions != 7 {
+	if versions != 14 {
 		t.Fatalf("versions %d", versions)
+	}
+	// F-19 (0009): no configuration grant or audit row is created for anyone.
+	for _, table := range []string{"restaurant_configuration_grants", "floor_configuration_audit"} {
+		var n int64
+		if err := database.Table(table).Count(&n).Error; err != nil || n != 0 {
+			t.Fatalf("%s rows %d err %v", table, n, err)
+		}
+	}
+	var snapshots int64
+	database.Table("floor_configuration_snapshots").Count(&snapshots)
+	if snapshots != 1 {
+		t.Fatalf("snapshot rerun duplicated or omitted restaurant: %d", snapshots)
+	}
+	var effective time.Time
+	database.Raw("SELECT effective_at FROM floor_configuration_snapshots").Scan(&effective)
+	if effective.Before(migrationStart) {
+		t.Fatal("inventory coverage was backdated")
 	}
 	var terminalFields int64
 	if err := database.Raw("SELECT count(*) FROM queue_entries WHERE cancelled_at IS NOT NULL OR cancelled_by IS NOT NULL OR no_show_at IS NOT NULL OR no_show_by IS NOT NULL OR no_show_reason IS NOT NULL").Scan(&terminalFields).Error; err != nil {

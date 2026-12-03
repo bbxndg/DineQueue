@@ -84,7 +84,7 @@ The [complete S2 review matrix](testing/sprint2-traceability.md) maps S2-AC-001�
 | FR-030, BR-011,023 | F-14 | S2 | S2-AC-008 selected-set Ready FIFO and audited alternate-set choice are explainable | S2-T-018,019 | Planned |
 | FR-031, BR-024 | F-17 | S3 | S3-AC-001 visible own ticket; no guaranteed ETA | S3-T-001,002 | Planned |
 | FR-032, BR-014 | F-11,F-18 | S3 | S3-AC-002 metrics reconcile with seeded events | S3-T-003,004 | Planned |
-| FR-033 | F-19 | S3 | S3-AC-003 manager edit rejects invalid connectivity | S3-T-005,006 | Planned |
+| FR-033 | F-19 | S3 | S3-AC-003 manager edit rejects invalid connectivity (now S3-AC-09, configuration-granted HOST) | S3-T-005,006 → F01–F08 | Implemented locally, unreviewed ([results](testing/sprint3-floor-setup-results.md)) |
 | NFR-013,015 | F-01,F-12,F-16 | S2/S3 | S3-AC-004 privacy and CSRF/security controls verified | S3-T-007,008 | Planned |
 
 | FR-014, BR-012 | F-08 | S2 | S2-AC-009 only owner cancels WAITING | S2-T-020,021 | Planned |
@@ -115,3 +115,7 @@ Read [the versioned contract](features/sprint2-restaurant-operations-contracts.m
 ## Sprint 3 current review matrix (#55)
 
 [The S3 matrix](testing/sprint3-traceability.md) covers F-10..F-13/F-17..F-19, owner-only Customer history as an explicit F-11/F-03 extension, relevant FR/BR/NFR, S3-AC-01–10, planned test cases, existing foundations, exact remaining work, owners and dates. No new S3 PASS or accepted state is established. FR-033-S3-v1 proposes configuration-granted HOST instead of Manager; DEC-042 requires review. NFR-013 maps to public privacy; FR-032/BR-014 govern report calculations. Preserve all earlier IDs/evidence with the documented crosswalk.
+
+## Sprint 3 Feat 4 — local operations reporting
+
+FR-018/032, BR-014 and NFR-003/006/007/009 map to F-11 staff/F-18, expanded S3-AC-07 and R01–R07. Implemented source, actual local tests and remaining review/release gates are in [operations results](testing/sprint3-operations-results.md). This expands the legacy S3-AC-002/S3-T-003,004 mapping above without relabelling old IDs or claiming deployed acceptance.

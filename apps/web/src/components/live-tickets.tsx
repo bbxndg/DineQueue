@@ -45,8 +45,8 @@ export function LiveTicketDetail({ initial, csrfToken, renderedAt }: { initial: 
   const live = useLiveResource(initial, initial.id, read);
   useAccessRedirect(live.accessLost);
   return <LiveRefreshContext.Provider value={live}>
-    <div className="mt-4 flex flex-wrap gap-5 font-semibold text-wine underline">
-      <Link href="/my-queue" prefetch={false}>My Ticket</Link>
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <Link href="/my-queue" prefetch={false} className="action-button">My Ticket</Link>
       <RefreshTicket />
     </div>
     <LiveStatus updatedAt={live.updatedAt} renderedAt={renderedAt} failure={live.failure} />

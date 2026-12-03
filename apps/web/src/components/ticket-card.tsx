@@ -25,10 +25,16 @@ export function TicketCard({ ticket, showDetails = false, csrfToken }: { ticket:
       <dt className="font-medium">Service date</dt><dd>{ticket.serviceDate}</dd>
       <dt className="font-medium">Joined</dt><dd><time dateTime={ticket.joinedAt}>{joined} ({ticket.timezone})</time></dd>
     </dl>
+    {ticket.positionReason && <section aria-label="Queue position" className="mt-6 text-sm">
+      {ticket.positionReason === 'READY_ORDER' && <p>Current ready queue position: <strong>{ticket.position}</strong></p>}
+      {ticket.positionReason === 'NOT_READY' && <p>Mark your party Ready to see your current queue position.</p>}
+      {ticket.positionReason === 'TABLE_DEPENDENT' && <p>Your turn depends on which connected tables become available for your party.</p>}
+      {ticket.status === 'WAITING' && <p className="mt-2">Wait estimate unavailable. Your position may change as parties become ready.</p>}
+    </section>}
     <p className="mt-6 leading-relaxed">{statusMessages[ticket.status]}</p>
     {ticket.status === 'WAITING' && <ReadinessControl entryId={ticket.id} isReady={ticket.isReady} csrfToken={csrfToken} />}
     {ticket.status === 'WAITING' && <CancelTicketControl key={ticket.id} entryId={ticket.id} ticketCode={ticket.ticketCode} csrfToken={csrfToken} />}
     {(ticket.status === 'CANCELLED' || ticket.status === 'NO_SHOW') && <Link href="/join" prefetch={false} className="mt-5 inline-block rounded-lg bg-wine px-5 py-3 font-semibold text-white">Join again</Link>}
-    {showDetails && <Link href={`/my-queue/${ticket.id}`} prefetch={false} className="mt-5 inline-block font-semibold text-wine underline">View ticket details</Link>}
+    {showDetails && <Link href={`/my-queue/${ticket.id}`} prefetch={false} className="action-button mt-5">View ticket details</Link>}
   </article>;
 }

@@ -13,8 +13,12 @@ import (
 func (h *HTTP) registerHost(router fiber.Router) {
 	group := router.Group("/api/v1/host/queues", deadline, h.auth.Authenticate, h.auth.RequireRole("HOST"))
 	group.Get("/", h.hostQueues)
+	group.Get("/:queueId/history", h.auth.RequireQueue("queueId"), h.operationsHistory)
+	group.Get("/:queueId/operations-report", h.auth.RequireQueue("queueId"), h.operationsReport)
 	group.Get("/:queueId/matching", h.auth.RequireQueue("queueId"), h.matching)
 	group.Get("/:queueId/floor", h.auth.RequireQueue("queueId"), h.floor)
+	group.Get("/:queueId/display-settings", h.auth.RequireQueue("queueId"), h.displaySettings)
+	group.Put("/:queueId/display-settings", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.updateDisplaySettings)
 	group.Get("/:queueId/entries", h.auth.RequireQueue("queueId"), h.waitingEntries)
 	group.Get("/:queueId/current", h.auth.RequireQueue("queueId"), h.currentEntry)
 	group.Post("/:queueId/match-and-call", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.callHold)
@@ -23,9 +27,13 @@ func (h *HTTP) registerHost(router fiber.Router) {
 	group.Post("/:queueId/seating-assignments/:assignmentId/start-cleaning", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.turnoverHandler("start-cleaning"))
 	group.Post("/:queueId/seating-assignments/:assignmentId/finish-cleaning", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.turnoverHandler("finish-cleaning"))
 	group.Post("/:queueId/expire-holds", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.expireHolds)
+	group.Post("/:queueId/entries/:entryId/cancel", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.hostCancel)
 	group.Post("/:queueId/entries/:entryId/no-show", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.noShow)
 	group.Post("/:queueId/call-next", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.callNext)
 	group.Post("/:queueId/entries/:entryId/complete", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.complete)
+	// F-19: separate explicit activation; the service also requires the configuration grant.
+	group.Post("/:queueId/enable-seating", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.enableSeating)
+	h.registerFloorSetup(router)
 }
 
 func hostError(c fiber.Ctx, err error) error {

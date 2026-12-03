@@ -239,6 +239,12 @@ Integration tests require TEST_DATABASE_URL with an empty public schema and
 CREATE SCHEMA privilege in a disposable database. F-01 fixtures migrate/seed a
 random schema per test and drop it afterwards; foundation checks inspect public.
 
+Frontend unit tests run with `npm test` on the declared Node 22 range (`>=22.17.0 <23`). The test
+script explicitly enables Node's built-in TypeScript stripping; no manual
+`NODE_OPTIONS` setting is needed on Node 22.17. Browser regressions for Unicode
+label limits and maximum-length mobile layouts are in
+`apps/web/e2e/local-compatibility.spec.ts`.
+
 Browser checks require `npm ci --ignore-scripts`, the pinned Playwright Chromium
 (`npx playwright install chromium`), a built/running web/API and isolated demo seed.
 Set F01_BASE_URL to that web origin and F01_TEST_PASSWORD to the password used for
@@ -257,3 +263,7 @@ F-03 does not add Host transitions, cancellation, history listing or ETA.
 ## Sprint 3 contract checkpoint — #55
 
 The Sprint 3 pre-implementation package starts from Sprint 2 release `602cd50566dd3480f600af9d879cd4436c9d8c55`: [feature contracts](docs/features/sprint3-contracts.md), [UI/API/data](docs/features/sprint3-ui-api-data.md), [STS](docs/testing/sprint3-sts.md) and [traceability/completion plan](docs/testing/sprint3-traceability.md). It retains Customer/staff history, status, measured reports, additional queue, public display, web floor setup and release quality. #56 Customer Ticket History is the planned first increment. These documents propose the reviewed implementation boundary; they do not report new implementation, test success or acceptance. Earlier dated worktree statements above remain historical checkpoints.
+
+## Sprint 3 Feat 4 — Host history and analytics
+
+After applying explicit migrations, Hosts can open **Operations history** or **Operations analytics** from their queue board/floor. Choose an assigned queue, inclusive restaurant-local dates (maximum 31) and optional zone, then Apply filters. History supports Load more. Reports separate completed waitlist tickets from dining checkout and explain missing utilization coverage. Migration 0008 records configuration coverage from its actual execution time; it cannot reconstruct earlier inventory. Existing login, queue and seating lifecycle routes are retained. See [contract details](docs/features/sprint3-ui-api-data.md#3-staff-history-and-metrics) and [local verification](docs/testing/sprint3-operations-results.md). Changes remain subject to teammate review and the staging/main release process.

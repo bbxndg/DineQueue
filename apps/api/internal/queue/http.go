@@ -13,10 +13,11 @@ import (
 type HTTP struct {
 	service *Service
 	auth    *auth.HTTP
+	public  *publicLimiter
 }
 
 func NewHTTP(service *Service, authHTTP *auth.HTTP) *HTTP {
-	return &HTTP{service: service, auth: authHTTP}
+	return &HTTP{service: service, auth: authHTTP, public: newPublicLimiter()}
 }
 
 func (h *HTTP) Register(router fiber.Router) {
@@ -33,6 +34,7 @@ func (h *HTTP) Register(router fiber.Router) {
 	meGroup.Post("/queue-entries/:entryId/cancel", h.auth.CSRF, h.cancel)
 
 	h.registerHost(router)
+	h.registerPublic(router)
 }
 
 func deadline(c fiber.Ctx) error {

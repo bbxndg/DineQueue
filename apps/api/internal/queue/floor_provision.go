@@ -86,7 +86,10 @@ func ProvisionFloor(ctx context.Context, database *gorm.DB, queueID, confirmedDa
 				}
 			}
 		}
-		return tx.Exec("UPDATE restaurant_floor_state SET layout_version=layout_version+1 WHERE restaurant_id=?", restaurantID).Error
+		if err := tx.Exec("UPDATE restaurant_floor_state SET layout_version=layout_version+1 WHERE restaurant_id=?", restaurantID).Error; err != nil {
+			return err
+		}
+		return RecordFloorConfigurationSnapshot(ctx, tx, restaurantID)
 	})
 }
 

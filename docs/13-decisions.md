@@ -299,3 +299,60 @@ Report ticket outcomes by stored service date; event history and assignment mile
 F-12 stays in the proposed scope with explicit disabled-by-default queue slug settings. Public responses allow only ticket code/status; enablement requires configuration plus queue grants and CSRF. #55 review and #56 progress target 28–29 November; floor/report first slices target 30 November, with bounded completion during the 1–11 December examination period and final delivery 13 December. Both issue assignees jointly own the plan until the team records individual authors/reviewers. No reviewer approval or work allocation is fabricated.
 
 The [contracts](features/sprint3-contracts.md), [interfaces/data](features/sprint3-ui-api-data.md), [STS](testing/sprint3-sts.md) and [remaining-work plan](testing/sprint3-traceability.md) contain the proposed details. Record actual review PR, reviewed SHA, reviewer, date and accepted/revised policy before freezing these decisions.
+
+## DEC-045 — Feat 4 reporting implementation and coverage boundaries
+
+30 November 2026, **implemented in the working tree; teammate review and release pending**. Elaborates DEC-043 without changing S1/S2 transitions.
+
+Queue-granted history/report services use one read-only REPEATABLE READ transaction. Versioned filter-bound cursors preserve keyset order, including equal event instants. No read performs lifecycle cleanup. Additive migration 0008 captures complete inventory at its actual effective instant; guarded CLI floor provisioning appends a snapshot under the existing floor lock. Future floor edits must reuse the helper atomically. Missing historical coverage and shared-floor denominators remain explicitly unavailable rather than reconstructed. Multiple registered queues conservatively count as a shared floor, including inactive queues.
+
+Mean exclusions and endpoint cohorts are specified in [interfaces](features/sprint3-ui-api-data.md#feat-4-implementation-details--30-november-2026).
+
+## DEC-046 — Feat 5 floor setup implementation details (F-19)
+
+30 November 2026, **implemented in the working tree; teammate review and release pending**. Implements DEC-042 without changing S1/S2 transitions or matching rules.
+
+- Operator-only `db grant-floor-configuration` / `revoke-floor-configuration` (exact database name; production consent) are the only writers of `restaurant_configuration_grants`. Migration 0009 grants nobody. No HTTP grant route exists.
+- Layout edits lock floor → all restaurant tables in UUID order, recheck the grant under the floor lock, and roll back the change, its audit and its Feat 4 inventory snapshot together. A no-op save keeps the version.
+- Zone moves are refused for any table with membership or connection history (FK-referenced identity); retirement uses OUT_OF_SERVICE and inactive connections. Name/code uniqueness is case-insensitive in the service and deferrable in the database, so atomic swaps work.
+- Historical labels: 0009 adds an immutable, trigger-filled `table_code_snapshot` to group members before renames are allowed. History reads that label.
+- Web activation shares the CLI rules through `activateLockedQueue`. An already-SEATING queue is a no-op before version validation. Error codes added: `STALE_LAYOUT`, `TABLE_BUSY`, `HISTORY_PROTECTED`, `FLOOR_NOT_READY`; a CALLED ticket reuses `CALL_IN_PROGRESS`.
+
+Details: [interfaces](features/sprint3-ui-api-data.md#feat-5-implementation-details--30-november-2026); evidence: [results](testing/sprint3-floor-setup-results.md). No teammate approval is asserted here. History currently resolves retained table codes; future renames require historical-label preservation before that editor is released. Local checks and the Issue-creation integration permission failure are recorded in [results](testing/sprint3-operations-results.md). No teammate approval is asserted here.
+
+## DEC-047 — Feat 6 public display implementation details (F-12), 1 December 2026 — pending team review
+
+Status: **PROPOSED; implemented locally on `feat6/sprint3-public-display`, uncommitted and not reviewed**.
+
+- Permission reuses Feat 5: settings reads and writes need the queue grant and the restaurant configuration grant (`hasConfigurationGrant`), plus CSRF/Origin for writes. No new permission model or grant route.
+- Settings live in `queue_display_settings` (migration 0011): one row per queue, globally unique slug, `enabled`, `version`, `updated_by/updated_at`. No row = disabled. Writes lock the queue row, share-lock the grant, and check `expectedVersion` (0 for the first write).
+- An added `GET /host/queues/{queueId}/display-settings` returns `{enabled, slug, version}` so the UI can show the current version; the contract listed only PUT.
+- UUID-shaped slugs are rejected so no display can be addressed by a private ID.
+- The public route has no authentication middleware, keeps the existing 5 s deadline, and returns only `{tickets:[{ticketCode,status:"CALLED"}]}`. The page fetches cookie-free and treats 404 as "not available" while continuing to poll.
+- Settings changes are not written to `floor_configuration_audit` (its `action` CHECK allows only layout/activation). After review on PR #78, migration `0012_queue_display_audit.sql` adds a separate append-only `queue_display_audit` (actor, version, before/after enabled and slug), written in the same transaction as each accepted change.
+- After review on PR #78, `/api/v1/public/*` has a per-IP limit of 120 requests/minute (429 `RATE_LIMITED` with `Retry-After`, fail-closed at 10,000 tracked IPs), mirroring the login limiter. **Open deployment decision:** the API trusts no proxy header, so behind the Next.js rewrite every browser shares the Next server's IP and the limit becomes one shared budget (about ten 5 s kiosks). The existing login limiter has the same property. Fixing it needs a reviewed trusted-proxy / `X-Forwarded-For` configuration, which is outside this PR.
+
+
+## User-directed floor combination update — 1 December 2026
+
+The user requested nearby horizontal/vertical pairs and three-table L groups, while rejecting three collinear tables as impractical. Approved edges remain explicit persisted configuration; proximity alone does not create a runtime edge. The localhost M grid has explicit immediate horizontal and vertical neighbor connections, excluding the large center aisle. Preview and transactional call revalidation reject collinear triples using authoritative saved positions (normalized cross-product tolerance 1e-6); pairs remain valid. Position edits therefore also affect triple suitability and invalidate previews through the existing layout version. This supersedes the earlier position-independent three-table chain policy; it is a user decision, not TA approval.
+
+## User-directed public queue board — 1 December 2026
+
+The user authorized adding WAITING ticket codes to the enabled public display, in joined_at/ID order, alongside the current call. Highlight the latest call; retain any other CALLED records if supported by a future lifecycle. The current database enforces one CALLED record per queue; this change does not relax it. Display only code/status, never customer identity or private identifiers. Explain that readiness and available tables determine calling order. Completed/seated and other terminal records are excluded. Existing default-off, grants, no-store, polling and failure clearing remain. This supersedes the CALLED-only DTO above, without changing queue selection rules.
+
+## User-directed reversible floor archive — 3 December 2026
+
+Separate temporary availability from archive. Both retain identities, history and configured connections; archived resources leave the working floor and can be restored through Show archived. Persist desired service separately from operational status so reopening a zone after Save/reload restores eligible idle tables, while individually paused/archived children stay unavailable. Busy/claimed groups prohibit archive/pause under the existing transaction lock. No hard deletion of saved inventory. This replaces automatic connection retirement when merely pausing a zone/table.
+
+## Public display ticket identity across dates — 3 December 2026
+
+The audit reproduced a valid repeated daily ticket number making the public board unavailable. Preserve outstanding tickets across service dates and publish the stored service date alongside each code/status, using `(serviceDate,ticketCode)` for validation/render identity. This changes the public allowlist to include only the date (no clock timestamp, private ID or customer identity), disambiguates called and waiting tickets visibly, and leaves rollover handling/queue selection unchanged. No schema migration or deletion of old tickets.
+
+## Host cancellation of abandoned waiting tickets — 3 December 2026
+
+The user authorized assigned Hosts to cancel abandoned WAITING tickets with a required enumerated reason and confirmation. Preserve history, actor/time/reason, queue-scoped permissions and atomic audit/rollback. Distinguish HOST_CANCEL from CUSTOMER_CANCEL. No automatic cleanup based on session inactivity. Called/held tickets retain the No-show flow; seated/terminal entries are refused. Serialize against Call Next/hold/customer cancellation.
+
+### Public display date visibility follow-up — 3 December 2026
+
+The user requested hiding Service date on the public board. Dates remain in the API and `(serviceDate,ticketCode)` identity for correct daily-number handling, but are no longer rendered beside ticket codes. This supersedes the visible-date requirement above.

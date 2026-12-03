@@ -232,21 +232,7 @@ func EnableSeating(ctx context.Context, database *gorm.DB, queueID, confirmedDat
 		if locked.OperationsMode == "SEATING" {
 			return nil
 		}
-		var usable int64
-		if err := tx.Raw("SELECT count(*) FROM dining_tables t JOIN floor_zones z ON z.id=t.zone_id WHERE t.restaurant_id=? AND z.is_active", restaurants[0]).Scan(&usable).Error; err != nil {
-			return err
-		}
-		if usable == 0 {
-			return ErrActivationFloor
-		}
-		var called int64
-		if err := tx.Raw("SELECT count(*) FROM queue_entries WHERE queue_id=? AND status='CALLED'", queueID).Scan(&called).Error; err != nil {
-			return err
-		}
-		if called != 0 {
-			return ErrActivationLegacyCalled
-		}
-		if err := checked(tx.Exec("UPDATE service_queues SET operations_mode='SEATING' WHERE id=? AND operations_mode='MANUAL'", queueID), 1); err != nil {
+		if err := activateLockedQueue(tx, restaurants[0], queueID); err != nil {
 			return err
 		}
 		out.ModeAfter = "SEATING"
@@ -256,6 +242,27 @@ func EnableSeating(ctx context.Context, database *gorm.DB, queueID, confirmedDat
 		out.ModeAfter = out.ModeBefore
 	}
 	return out, err
+}
+
+// activateLockedQueue holds the activation rules shared by the operator CLI and the
+// Host web route (F-19). The caller already holds floor -> queue locks and has
+// verified the queue is MANUAL in this restaurant.
+func activateLockedQueue(tx *gorm.DB, restaurantID, queueID string) error {
+	var usable int64
+	if err := tx.Raw("SELECT count(*) FROM dining_tables t JOIN floor_zones z ON z.id=t.zone_id WHERE t.restaurant_id=? AND z.is_active AND NOT z.archived AND NOT t.archived AND t.status<>'OUT_OF_SERVICE'", restaurantID).Scan(&usable).Error; err != nil {
+		return err
+	}
+	if usable == 0 {
+		return ErrActivationFloor
+	}
+	var called int64
+	if err := tx.Raw("SELECT count(*) FROM queue_entries WHERE queue_id=? AND status='CALLED'", queueID).Scan(&called).Error; err != nil {
+		return err
+	}
+	if called != 0 {
+		return ErrActivationLegacyCalled
+	}
+	return checked(tx.Exec("UPDATE service_queues SET operations_mode='SEATING' WHERE id=? AND operations_mode='MANUAL'", queueID), 1)
 }
 
 // ActivationOptions carries the operator's environment and explicit consent.

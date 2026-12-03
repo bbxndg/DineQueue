@@ -17,18 +17,18 @@ func (r *Repository) floorSnapshot(ctx context.Context, queueID string) (FloorSn
 	if result.RowsAffected != 1 {
 		return snapshot, auth.ErrForbidden
 	}
-	if err := r.db.WithContext(ctx).Raw(`SELECT id,name,is_active FROM floor_zones WHERE restaurant_id=? ORDER BY id`, snapshot.RestaurantID).Scan(&snapshot.Zones).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(`SELECT id,name,is_active FROM floor_zones WHERE restaurant_id=? AND NOT archived ORDER BY id`, snapshot.RestaurantID).Scan(&snapshot.Zones).Error; err != nil {
 		return snapshot, err
 	}
 	var tables []struct {
 		FloorTable
 		ZoneID string
 	}
-	if err := r.db.WithContext(ctx).Raw(`SELECT id,zone_id,code,capacity,status,position_x,position_y,version FROM dining_tables WHERE restaurant_id=? ORDER BY code,id`, snapshot.RestaurantID).Scan(&tables).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(`SELECT id,zone_id,code,capacity,status,position_x,position_y,version FROM dining_tables WHERE restaurant_id=? AND NOT archived ORDER BY code,id`, snapshot.RestaurantID).Scan(&tables).Error; err != nil {
 		return snapshot, err
 	}
 	var edges []struct{ ZoneID, TableLowID, TableHighID string }
-	if err := r.db.WithContext(ctx).Raw(`SELECT zone_id,table_low_id,table_high_id FROM table_connections WHERE restaurant_id=? AND is_active ORDER BY table_low_id,table_high_id`, snapshot.RestaurantID).Scan(&edges).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(`SELECT zone_id,table_low_id,table_high_id FROM table_connections WHERE restaurant_id=? AND is_active AND table_low_id IN (SELECT id FROM dining_tables WHERE NOT archived) AND table_high_id IN (SELECT id FROM dining_tables WHERE NOT archived) ORDER BY table_low_id,table_high_id`, snapshot.RestaurantID).Scan(&edges).Error; err != nil {
 		return snapshot, err
 	}
 	tablesByZone := make(map[string][]FloorTable, len(snapshot.Zones))

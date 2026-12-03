@@ -43,6 +43,8 @@ Requirements: FR-017, FR-009 and NFR-003/001. Reuse queue selection, queue grant
 
 Operator provisions the second queue and grants through a reviewed, explicit DB tool, never unrestricted SQL in the browser. No queue-creation web UI or new privilege escalation is included. Existing list/join/Host endpoints are reused. Queue-local ticket codes may repeat across queues; every authenticated view shows the queue name. Configuration remains compatible with MANUAL and SEATING. Definition of Done: Q01–Q03, repeatable setup instructions, two-queue UI demonstration and concurrency evidence.
 
+Feat 3 combines F-10 and F-17 on `feat3/sprint3-queues-customer-status`. Implementation and local verification are recorded in [queues/status results](../testing/sprint3-queues-status-results.md).
+
 ## 5. F-17 Customer status and guarded estimate
 
 Requirements: FR-031, BR-024, NFR-003/006. Reuse owned reads and Lab 7 refresh coordination.
@@ -75,6 +77,8 @@ Requirements: FR-019, NFR-010/013. All roles may read an explicitly enabled disp
 
 Use a dedicated public DTO and page, not a filtered serialization of private Host data. A queue-specific reviewed slug identifies the display URL. Store explicit enablement separately from queue activity. Poll every five seconds while visible with one in-flight read; on an error show unavailable rather than retaining a misleading current call. A response is a snapshot, not push delivery. Definition of Done: P01–P03, response-key allowlist, disabled-state and change propagation checks plus public deployment smoke.
 
+Feat 6 implementation (local, not reviewed or deployed): migration `0011_queue_display_settings.sql`, settings GET/PUT reusing the Feat 5 configuration grant plus the queue grant, the public read and page. See [public display results](../testing/sprint3-public-display-results.md); interface notes are in the UI/API/data contract §4.
+
 ## 8. F-19 Floor Setup & Seating Activation
 
 Requirements: FR-033, BR-015/016/025, NFR-003/005/006/015. Proposed revision: core roles remain CUSTOMER/HOST. A HOST with an explicit restaurant configuration grant may edit that restaurant's floor; an ordinary queue grant alone never permits configuration. This replaces the earlier optional Manager assumption for this feature, subject to teammate review of DEC-042.
@@ -86,6 +90,8 @@ Requirements: FR-033, BR-015/016/025, NFR-003/005/006/015. Proposed revision: co
 The initial configuration grant is provisioned by an operator; no Host may self-grant or grant another Host. Queue grants still control queue operations. The setup UI supplies typed forms and an accessible list; dragging is not required. Saving positions never creates adjacency. Existing physical identities and historical membership remain immutable. Disable unused resources instead of deleting referenced rows. The interface contract defines safe edit boundaries, lock order and migrations.
 
 Definition of Done: F01–F08, permission/CSRF/stale/concurrent tests, populated-data migration preservation, web creation of approved T4(6)+T5(4), rejection of T7(8) for ten people and a separate explicit activation demonstration. A cloud SQL command is not evidence that this web feature exists.
+
+Feat 5 implements F-19 on `feat5/sprint3-floor-setup` (migration 0009, operator grant CLI, configuration and activation APIs, `/host/floor/setup`). Local verification of F01–F08 is recorded in [floor setup results](../testing/sprint3-floor-setup-results.md). Teammate review, committed-SHA CI and deployment remain open.
 
 ## 9. F-13 Quality, integration and release
 

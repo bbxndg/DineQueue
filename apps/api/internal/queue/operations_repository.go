@@ -54,12 +54,13 @@ func (r *Repository) operationHistory(ctx context.Context, id string, q operatio
 	}
 	var rows []struct {
 		EventKey, TicketCode, Action, Origin, TableCodes string
+		ReasonCode                                       *string
 		PartySize                                        int
 		OccurredAt                                       time.Time
 	}
 	err := r.db.WithContext(ctx).Raw(`SELECT * FROM (
  SELECT 'EVENT:'||ev.id::text AS event_key, sq.ticket_prefix||'-'||lpad(e.sequence_number::text,GREATEST(3,length(e.sequence_number::text)),'0') AS ticket_code,
- e.party_size,ev.action,ev.occurred_at,'EVENT' AS origin,
+ e.party_size,ev.action,ev.occurred_at,'EVENT' AS origin, CASE WHEN ev.action='HOST_CANCEL' THEN ev.metadata->>'reasonCode' ELSE NULL END AS reason_code,
  COALESCE((SELECT jsonb_agg(m.table_code_snapshot ORDER BY m.table_code_snapshot) FROM seating_assignment_tables m
  WHERE m.assignment_id=ev.assignment_id),'[]'::jsonb)::text AS table_codes
  FROM operation_events ev JOIN queue_entries e ON e.id=ev.entry_id AND e.queue_id=ev.queue_id
@@ -68,7 +69,7 @@ func (r *Repository) operationHistory(ctx context.Context, id string, q operatio
  AND (@zone = '' OR EXISTS(SELECT 1 FROM seating_assignments a WHERE a.id=ev.assignment_id AND a.queue_id=ev.queue_id AND a.zone_id=NULLIF(@zone,'')::uuid))
  UNION ALL
  SELECT 'LEGACY_TICKET:'||e.id::text,sq.ticket_prefix||'-'||lpad(e.sequence_number::text,GREATEST(3,length(e.sequence_number::text)),'0'),
- e.party_size,e.status,e.joined_at,'LEGACY_TICKET','[]'
+ e.party_size,e.status,e.joined_at,'LEGACY_TICKET',NULL::text,'[]'
  FROM queue_entries e JOIN service_queues sq ON sq.id=e.queue_id
  WHERE e.queue_id=@queue AND @zone = '' AND e.status IN ('COMPLETED','CANCELLED','NO_SHOW')
  AND e.joined_at>=@start AND e.joined_at<@end
@@ -81,7 +82,7 @@ func (r *Repository) operationHistory(ctx context.Context, id string, q operatio
 	}
 	out := make([]OperationHistoryItem, 0, len(rows))
 	for _, row := range rows {
-		item := OperationHistoryItem{EventKey: row.EventKey, TicketCode: row.TicketCode, PartySize: row.PartySize, Action: row.Action, OccurredAt: row.OccurredAt.UTC(), Origin: row.Origin, TableCodes: []string{}}
+		item := OperationHistoryItem{ReasonCode: row.ReasonCode, EventKey: row.EventKey, TicketCode: row.TicketCode, PartySize: row.PartySize, Action: row.Action, OccurredAt: row.OccurredAt.UTC(), Origin: row.Origin, TableCodes: []string{}}
 		if err := json.Unmarshal([]byte(row.TableCodes), &item.TableCodes); err != nil {
 			return nil, err
 		}

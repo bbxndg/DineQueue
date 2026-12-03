@@ -348,3 +348,11 @@ Separate temporary availability from archive. Both retain identities, history an
 ## Public display ticket identity across dates — 3 December 2026
 
 The audit reproduced a valid repeated daily ticket number making the public board unavailable. Preserve outstanding tickets across service dates and publish the stored service date alongside each code/status, using `(serviceDate,ticketCode)` for validation/render identity. This changes the public allowlist to include only the date (no clock timestamp, private ID or customer identity), disambiguates called and waiting tickets visibly, and leaves rollover handling/queue selection unchanged. No schema migration or deletion of old tickets.
+
+## Host cancellation of abandoned waiting tickets — 3 December 2026
+
+The user authorized assigned Hosts to cancel abandoned WAITING tickets with a required enumerated reason and confirmation. Preserve history, actor/time/reason, queue-scoped permissions and atomic audit/rollback. Distinguish HOST_CANCEL from CUSTOMER_CANCEL. No automatic cleanup based on session inactivity. Called/held tickets retain the No-show flow; seated/terminal entries are refused. Serialize against Call Next/hold/customer cancellation.
+
+### Public display date visibility follow-up — 3 December 2026
+
+The user requested hiding Service date on the public board. Dates remain in the API and `(serviceDate,ticketCode)` identity for correct daily-number handling, but are no longer rendered beside ticket codes. This supersedes the visible-date requirement above.

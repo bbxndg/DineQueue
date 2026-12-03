@@ -27,6 +27,7 @@ func (h *HTTP) registerHost(router fiber.Router) {
 	group.Post("/:queueId/seating-assignments/:assignmentId/start-cleaning", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.turnoverHandler("start-cleaning"))
 	group.Post("/:queueId/seating-assignments/:assignmentId/finish-cleaning", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.turnoverHandler("finish-cleaning"))
 	group.Post("/:queueId/expire-holds", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.expireHolds)
+	group.Post("/:queueId/entries/:entryId/cancel", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.hostCancel)
 	group.Post("/:queueId/entries/:entryId/no-show", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.noShow)
 	group.Post("/:queueId/call-next", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.callNext)
 	group.Post("/:queueId/entries/:entryId/complete", h.auth.CSRF, h.auth.RequireQueue("queueId"), h.complete)

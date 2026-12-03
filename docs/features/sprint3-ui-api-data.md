@@ -181,3 +181,15 @@ UI: explicit confirmation for Archive, draft edits only until Save; Show archive
 ### Public display daily-number identity — 3 December 2026
 
 Bug-fix contract: each called/waiting public entry now includes `serviceDate` as the stored restaurant-local `YYYY-MM-DD` date, in addition to ticketCode/status. Ticket numbers remain daily numbers; entry identity for display validation and rendering is `(serviceDate,ticketCode)`. Show the date beside each code, including the current call, so an unfinished previous-date ticket is not discarded or confused with a newer one. Reject duplicate identities on the same service date and malformed/missing dates. Preserve current ordering and terminal-state exclusion. No private UUID, customer identity, clock timestamp or new authorization is exposed; the explicitly public date is the only new field. No database migration, rollover cleanup or queue-selection change is needed.
+
+### Host cancellation of WAITING tickets — 3 December 2026
+
+User-authorized extension: POST `/host/queues/{queueId}/entries/{entryId}/cancel` with exactly `{reasonCode}` (`CUSTOMER_LEFT`, `CUSTOMER_REQUEST`, `QUEUE_CLEANUP`). Require HOST, queue grant, Origin/CSRF, strict bounded JSON and scoped entry. Applies to Ready/Not ready, MANUAL/SEATING and open/closed queues. Session inactivity never cancels a ticket.
+
+Use queue → entry locks and recheck grants; only WAITING without an active seating lifecycle becomes CANCELLED. Persist cancelled_at/by/reason and one HOST_CANCEL audit event atomically. No table changes or deletion. Called/seated/terminal/repeated attempts return409; missing/foreign entry in an authorized queue returns404. Races with calling/holding/customer cancellation have one valid outcome; audit errors roll back. Customer/public views retain existing terminal behavior and expose no actor/reason. Host operations history may show the enumerated reason; actor remains internal audit data.
+
+UI: per-WAITING Cancel ticket action, ticket-specific confirmation, required reason, Confirm cancellation / Keep ticket; suspend/refetch live reads around writes. No bulk delete or automatic idle cleanup. Complete/No-show are unchanged. Explicit additive migration0014 precedes the API update and preserves existing customer-cancellation history.
+
+### Public display date visibility follow-up — 3 December 2026
+
+The user requested hiding Service date on the public board. Dates remain in the API and `(serviceDate,ticketCode)` identity for correct daily-number handling, but are no longer rendered beside ticket codes. This supersedes the visible-date requirement above.

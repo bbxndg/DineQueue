@@ -9,6 +9,7 @@ import (
 )
 
 type OperationHistoryItem struct {
+	ReasonCode *string   `json:"reasonCode,omitempty"`
 	EventKey   string    `json:"eventKey"`
 	TicketCode string    `json:"ticketCode"`
 	PartySize  int       `json:"partySize"`

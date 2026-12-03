@@ -52,9 +52,50 @@ test('Host cancellation: a stalled request times out, refreshes and leaves the w
       const dialog = page.getByRole('dialog');
       await dialog.getByLabel('Cancellation reason').selectOption('CUSTOMER_REQUEST');
       await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
-      await expect(page.getByRole('alert').filter({ hasText: 'The cancellation could not be confirmed.' })).toHaveText('The cancellation could not be confirmed. Review the refreshed queue before trying again.', { timeout: 15000 });
+      await expect(page.getByRole('alert').filter({ hasText: 'The cancellation could not be confirmed.' })).toHaveText('The cancellation could not be confirmed. Close this dialog and review the refreshed queue before trying again.', { timeout: 15000 });
       await expect(page.getByTestId('waiting-row')).toHaveCount(1);
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByLabel('Cancellation reason')).toHaveValue('CUSTOMER_REQUEST');
+      await expect(dialog.getByRole('button', { name: 'Confirm cancellation' })).toBeDisabled();
+      await dialog.getByRole('button', { name: 'Close and review queue' }).click();
       await expect(page.getByRole('button', { name: `Cancel ticket ${ticket.ticketCode}`, exact: true })).toBeEnabled();
     } finally { release(); await page.unroute(pattern); }
   });
 });
+
+for (const committed of [false, true]) {
+  test(`Host cancellation: ${committed ? 'lost committed response refreshes without resubmitting' : 'server rejection preserves reason for retry'}`, async ({ browser }) => {
+    await withQueue(browser, async (f, cleanup) => {
+      cleanup.push(async () => sql(`DELETE FROM operation_events WHERE queue_id='${f.queue}';`));
+      const ticket = await join(f.customer, f.queue);
+      const page = f.host.page;
+      await page.goto(`/host/queue?queue=${f.queue}`);
+      let writes = 0;
+      const pattern = `**/entries/${ticket.id}/cancel`;
+      await page.route(pattern, async route => {
+        writes++;
+        if (committed) { const response = await route.fetch(); expect(response.status()).toBe(200); await route.abort(); }
+        else await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'INTERNAL_ERROR' } }) });
+      });
+      await page.getByRole('button', { name: `Cancel ticket ${ticket.ticketCode}`, exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('Cancellation reason').selectOption('CUSTOMER_LEFT');
+      await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
+      if (committed) {
+        await expect(page.getByTestId('waiting-row')).toHaveCount(0);
+        await expect(dialog).toHaveCount(0);
+      } else {
+        await expect(dialog.getByRole('alert')).toBeVisible();
+        await expect(dialog.getByLabel('Cancellation reason')).toHaveValue('CUSTOMER_LEFT');
+        await expect(dialog.getByRole('button', { name: 'Confirm cancellation' })).toBeEnabled();
+        await expect(page.getByTestId('waiting-row')).toHaveCount(1);
+      }
+      expect(writes).toBe(1);
+      await page.unroute(pattern);
+      if (!committed) {
+        await dialog.getByRole('button', { name: 'Confirm cancellation' }).click();
+        await expect(page.getByTestId('waiting-row')).toHaveCount(0);
+      }
+    });
+  });
+}

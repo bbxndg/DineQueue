@@ -35,6 +35,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
   const [notice, setNotice] = useState('');
   const [error, setError] = useState(initial ? '' : 'The floor configuration could not be loaded.');
   const [busy, setBusy] = useState(false);
+  const [uncertainSave, setUncertainSave] = useState(false);
   const [denied, setDenied] = useState(false);
   const [picker, setPicker] = useState({ zoneRef: '', aRef: '', bRef: '' });
   const [target, setTarget] = useState<SetupQueue | null>(null);
@@ -69,7 +70,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
   }, [router]);
 
   const fetchLatest = useCallback(async (): Promise<FloorConfiguration | null> => {
-    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+    const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
     if (handleAuth(response.status)) return null;
     if (!response.ok) throw new Error('read failed');
     return parseConfiguration(await response.json(), restaurantId);
@@ -79,16 +80,16 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
     setError(''); setBusy(true);
     try {
       const latest = await fetchLatest();
-      if (latest) { setCfg(latest); setDraft(draftFrom(latest)); setStale(null); setConflicts([]); setNotice(`Loaded layout version ${latest.layoutVersion}.`); }
+      if (latest) { setUncertainSave(false); setCfg(latest); setDraft(draftFrom(latest)); setStale(null); setConflicts([]); setNotice(`Loaded layout version ${latest.layoutVersion}.`); }
     } catch { setError('The floor configuration could not be loaded. Try again.'); }
     finally { setBusy(false); }
   };
 
   const save = async () => {
-    if (!cfg || !draft || problems.length) return;
+    if (!cfg || !draft || busy || uncertainSave || stale || problems.length) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const response = await fetch(url, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(toRequest(draft)) });
+      const response = await fetch(url, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken }, body: JSON.stringify(toRequest(draft)), signal: AbortSignal.timeout(10000) });
       if (handleAuth(response.status)) return;
       if (response.ok) {
         const saved = parseConfiguration(await response.json(), restaurantId);
@@ -112,7 +113,8 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
       }
       setError(`Not saved: ${failure.message || 'the layout could not be saved.'} Your edits are kept.`);
     } catch {
-      setError('Not saved: the floor service could not be reached. Your edits are kept; try again.');
+      setUncertainSave(true);
+      setError('The save outcome could not be confirmed. Your draft is kept. Check the saved layout before saving again.');
     } finally { setBusy(false); }
   };
 
@@ -126,7 +128,17 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
       setDraft(draftFrom(stale.latest)); setConflicts([]);
       setNotice(`Your edits were discarded; showing version ${stale.latest.layoutVersion}.`);
     }
-    setCfg(stale.latest); setStale(null); setError('');
+    setUncertainSave(false); setCfg(stale.latest); setStale(null); setError('');
+  };
+
+  const checkSavedLayout = async () => {
+    if (!cfg || busy) return;
+    setBusy(true);
+    try {
+      const latest = await fetchLatest();
+      if (latest) { setStale({ latest, changes: describeChanges(cfg, latest) }); setError('Review the saved layout below. Your draft is kept until you choose to load the saved version.'); }
+    } catch { setError('The saved layout could not be checked. Your draft is kept; try checking again.'); }
+    finally { setBusy(false); }
   };
 
   // Draft editing helpers.
@@ -204,7 +216,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
       if (failure.code === 'STALE_LAYOUT') {
         closeActivation();
         const latest = await fetchLatest();
-        if (latest && !dirty) { setCfg(latest); setDraft(draftFrom(latest)); }
+        if (latest && !dirty) { setUncertainSave(false); setCfg(latest); setDraft(draftFrom(latest)); }
         setError('Seating was not enabled: the layout changed. Review the latest layout, then enable seating again.');
         return;
       }
@@ -232,12 +244,13 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
     <p role="status" aria-live="polite" className="min-h-6 text-sm">{notice}</p>
     {error && <p role="alert" className="rounded border border-wine bg-white p-3">{error}</p>}
 
+    {uncertainSave && <div className="rounded border border-wine p-4"><p>The server may already have saved this layout. Saving and seating activation are paused until the saved version is reviewed.</p><button type="button" className={`${button} mt-3`} disabled={busy} onClick={checkSavedLayout}>Check saved layout</button></div>}
     {stale && <section aria-labelledby="stale-heading" className="rounded border-2 border-wine bg-white p-4">
       <h2 id="stale-heading" className="text-xl font-semibold">The layout changed to version {stale.latest.layoutVersion}</h2>
-      <p className="mt-2">Your edits are based on version {draft.baseVersion} and have not been saved. Changes made since then:</p>
+      <p className="mt-2">Your edits are based on version {draft.baseVersion}. {uncertainSave ? 'The previous save outcome is unknown. Compare the saved version before continuing.' : 'Your edits have not been saved.'} Changes made since then:</p>
       {stale.changes.length ? <ul className="mt-2 list-disc pl-6">{stale.changes.map(c => <li key={c}>{c}</li>)}</ul> : <p className="mt-2">Only operational table states changed.</p>}
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" className={primary} onClick={() => applyLatest(true)}>Reapply my edits to version {stale.latest.layoutVersion}</button>
+        {!uncertainSave && <button type="button" className={primary} onClick={() => applyLatest(true)}>Reapply my edits to version {stale.latest.layoutVersion}</button>}
         <button type="button" className={button} onClick={() => applyLatest(false)}>Discard my edits and load version {stale.latest.layoutVersion}</button>
       </div>
     </section>}
@@ -265,7 +278,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
     <section aria-labelledby="tables-heading">
       <h2 id="tables-heading" className="text-2xl font-semibold">Tables</h2>
       <p className="mt-1 text-sm">Arrange tables on the map below, then Save layout. Select a table to adjust seats beside the map. Use Edit table details for its name or service status.</p>
-      <FloorLayoutEditor archive={ref => archiveTable(ref, true)} setCapacity={(ref, capacity) => setTable(ref, { capacity })} isBusy={ref => !!currentById.get(ref)?.busy} add={addTable} save={save} canSave={!busy && dirty && problems.length === 0 && !stale} draft={draft} disabled={busy || !!stale} move={(ref, positionX, positionY) => setTable(ref, { positionX, positionY })} inspect={ref => {
+      <FloorLayoutEditor archive={ref => archiveTable(ref, true)} setCapacity={(ref, capacity) => setTable(ref, { capacity })} isBusy={ref => !!currentById.get(ref)?.busy} add={addTable} save={save} canSave={!busy && !uncertainSave && dirty && problems.length === 0 && !stale} draft={draft} disabled={busy || !!stale} move={(ref, positionX, positionY) => setTable(ref, { positionX, positionY })} inspect={ref => {
         const row = document.getElementById(`setup-table-${ref}`);
         row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
         row?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus({ preventScroll: true });
@@ -344,7 +357,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
       {problems.length > 0 && <div role="alert" className="mt-2"><p>Fix these before saving:</p><ul className="list-disc pl-6">{problems.map(p => <li key={p}>{p}</li>)}</ul></div>}
       <p className="mt-2 text-sm">Saving never enables seating. The server rechecks busy tables and permissions.</p>
       <div className="mt-3 flex flex-wrap gap-3">
-        <button type="button" className={primary} onClick={save} disabled={busy || !dirty || problems.length > 0 || !!stale}>Save layout</button>
+        <button type="button" className={primary} onClick={save} disabled={busy || uncertainSave || !dirty || problems.length > 0 || !!stale}>Save layout</button>
         <button type="button" className={button} onClick={() => { setDraft(draftFrom(cfg)); setConflicts([]); setNotice('Unsaved changes were discarded.'); }} disabled={busy || !dirty}>Discard changes</button>
         <button type="button" className={button} onClick={() => { if (!dirty || window.confirm('Reload the saved layout? Your unsaved changes will be lost.')) reload(); }} disabled={busy}>Reload saved layout</button>
       </div>
@@ -356,7 +369,7 @@ export function FloorSetupEditor({ restaurantId, initial, csrfToken }: { restaur
       {cfg.queues.length === 0 ? <p className="mt-3">You are not assigned to a queue in this restaurant.</p> : <ul className="mt-3 space-y-2">
         {cfg.queues.map(q => <li key={q.id} className="flex flex-wrap items-center gap-4 rounded border border-ink/20 bg-white p-3">
           <span>{q.name}: {q.operationsMode === 'SEATING' ? 'seating enabled' : 'manual calling'}</span>
-          {q.operationsMode === 'MANUAL' && <button type="button" className={button} disabled={busy || dirty || !!stale} onClick={() => openActivation(q)}>Enable seating for {q.name}…</button>}
+          {q.operationsMode === 'MANUAL' && <button type="button" className={button} disabled={busy || uncertainSave || dirty || !!stale} onClick={() => openActivation(q)}>Enable seating for {q.name}…</button>}
         </li>)}
       </ul>}
     </section>

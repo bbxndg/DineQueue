@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { HostCancelAction } from '@/components/host-cancel-action';
+import { HostCancelAction, type CancelOutcome } from '@/components/host-cancel-action';
 import { LiveStatus } from '@/components/live-refresh';
 import { readHostBoard, type HostBoardState } from '@/lib/live-reads';
 import { useLiveResource } from '@/lib/use-live-resource';
@@ -65,8 +65,10 @@ export function HostBoard({ queueId, timezone, csrfToken, operationsMode = 'MANU
     else if (live.accessLost) router.replace('/');
   }, [live.accessLost, router]);
 
-  async function mutate(path: string, success: (entry: Entry) => string, reasonCode?: string) {
-    if (pending) return;
+  async function mutate(path: string, success: (entry: Entry) => string, reasonCode?: string): Promise<CancelOutcome> {
+    if (pending) return { ok: false, error: 'Another action is still running.' };
+    let outcome: CancelOutcome = { ok: false };
+    const fail = (message: string, uncertain = false) => { outcome = { ok: false, error: message, uncertain }; if (!reasonCode) setError(message); };
     setPending(true); setError(''); setNotice('');
     try {
       // Reads are suspended/invalidated during the write and refetched after it,
@@ -81,11 +83,12 @@ export function HostBoard({ queueId, timezone, csrfToken, operationsMode = 'MANU
           // 401 uses the same access-loss path as polled reads: one redirect.
           if (response.status === 401) live.reportAccessLost(401);
           else if (response.status === 403 && reasonCode) live.reportAccessLost(403);
-          else if (!response.ok) setError(reasonCode && body?.error?.code === 'INVALID_TRANSITION' ? 'Only a waiting ticket can be cancelled. The queue has been refreshed.' : errorMessage(response.status, body?.error?.code));
-          else setNotice(success(body));
-        } catch { setError(reasonCode ? 'The cancellation could not be confirmed. Review the refreshed queue before trying again.' : 'Unable to connect. Please try again.'); }
+          else if (!response.ok) fail(reasonCode && body?.error?.code === 'INVALID_TRANSITION' ? 'Only a waiting ticket can be cancelled. The queue has been refreshed.' : errorMessage(response.status, body?.error?.code));
+          else { outcome = { ok: true }; setNotice(success(body)); }
+        } catch { fail(reasonCode ? 'The cancellation could not be confirmed. Close this dialog and review the refreshed queue before trying again.' : 'Unable to connect. Please try again.', !!reasonCode); }
       });
     } finally { setPending(false); }
+    return outcome;
   }
 
   async function refreshQueue() {
@@ -126,7 +129,7 @@ export function HostBoard({ queueId, timezone, csrfToken, operationsMode = 'MANU
           {current.calledAt && <div><dt className="inline font-medium">Called: </dt><dd className="inline"><time data-testid="current-called-at" dateTime={current.calledAt}>{time.format(new Date(current.calledAt))} ({timezone})</time></dd></div>}
         </dl>
         {operationsMode === 'MANUAL' && <CompleteAction key={current.id} entry={current} busy={busy} pending={pending}
-          onComplete={id => mutate(`/entries/${encodeURIComponent(id)}/complete`, entry => `Ticket ${entry.ticketCode} completed.`)} />}
+          onComplete={async id => { await mutate(`/entries/${encodeURIComponent(id)}/complete`, entry => `Ticket ${entry.ticketCode} completed.`); }} />}
       </>}
     </section>
 

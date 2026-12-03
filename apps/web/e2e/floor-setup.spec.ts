@@ -233,3 +233,43 @@ test('F19 ordinary queue Host has no setup access or self-grant action; keyboard
     await page.screenshot({ path: '/tmp/dq-s3-feat5-evidence/setup-mobile.png', fullPage: true });
   });
 });
+
+for (const committed of [false, true]) {
+  test(`F19 uncertain save: ${committed ? 'lost response after commit' : 'stalled request'} retains draft and requires reconciliation`, async ({ browser }) => {
+    await withRestaurant(browser, async s => {
+      const page = s.host.page;
+      await buildPairLayout(page, s);
+      const originalName = await page.getByRole('textbox', { name: 'Zone name' }).first().inputValue();
+      await page.getByRole('textbox', { name: 'Zone name' }).first().fill('Changed zone');
+      const pattern = `**/restaurants/${s.restaurant}/floor-configuration`;
+      let writes = 0;
+      let release!: () => void;
+      const held = new Promise<void>(resolve => { release = resolve; });
+      await page.route(pattern, async route => {
+        if (route.request().method() !== 'PUT') { await route.continue(); return; }
+        writes++;
+        if (committed) { const response = await route.fetch(); expect(response.status()).toBe(200); await route.abort(); }
+        else { await held; await route.abort().catch(() => undefined); }
+      });
+      try {
+        const save = page.getByRole('button', { name: 'Save layout', exact: true });
+        await save.click();
+        await expect(page.getByRole('alert').filter({ hasText: 'The save outcome could not be confirmed.' })).toBeVisible({ timeout: 15000 });
+        await expect(page.getByRole('textbox', { name: 'Zone name' }).first()).toHaveValue('Changed zone');
+        await expect(save).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Check saved layout', exact: true })).toBeEnabled();
+        await page.getByRole('button', { name: 'Check saved layout', exact: true }).click();
+        const version = committed ? 3 : 2;
+        const review = page.getByRole('region', { name: `The layout changed to version ${version}` });
+        await expect(review).toBeVisible();
+        await expect(page.getByRole('button', { name: /Reapply my edits/ })).toHaveCount(0);
+        await expect(page.getByRole('textbox', { name: 'Zone name' }).first()).toHaveValue('Changed zone');
+        expect(writes).toBe(1);
+        await review.getByRole('button', { name: `Discard my edits and load version ${version}` }).click();
+        await expect(page.getByRole('textbox', { name: 'Zone name' }).first()).toHaveValue(committed ? 'Changed zone' : originalName);
+        await expect(page.getByRole('button', { name: 'Check saved layout', exact: true })).toHaveCount(0);
+        await expect(page.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+      } finally { release(); await page.unroute(pattern); }
+    });
+  });
+}

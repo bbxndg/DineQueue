@@ -3,15 +3,18 @@
 import { useRef, useState } from 'react';
 import type { HostEntry } from '@/lib/ticket-types';
 
+export type CancelOutcome = { ok: boolean; error?: string; uncertain?: boolean };
+
 export function HostCancelAction({ entry, busy, cancel }: {
-  entry: HostEntry; busy: boolean; cancel: (id: string, reasonCode: string) => Promise<void>;
+  entry: HostEntry; busy: boolean; cancel: (id: string, reasonCode: string) => Promise<CancelOutcome>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [reason, setReason] = useState('');
-  function close() { dialog.current?.close(); setReason(''); }
+  const [failure, setFailure] = useState<CancelOutcome | null>(null);
+  function close() { dialog.current?.close(); setReason(''); setFailure(null); }
   return <>
     <button type="button" disabled={busy} className="action-button-secondary whitespace-nowrap" aria-label={`Cancel ticket ${entry.ticketCode}`}
-      onClick={() => { setReason(''); dialog.current?.showModal(); }}>Cancel ticket</button>
+      onClick={() => { setReason(''); setFailure(null); dialog.current?.showModal(); }}>Cancel ticket</button>
     <dialog ref={dialog} aria-labelledby={`cancel-title-${entry.id}`} className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-wine/30 bg-paper p-6 text-ink shadow-xl backdrop:bg-black/40"
       onCancel={event => { if (busy) event.preventDefault(); else setReason(''); }}>
       <h2 id={`cancel-title-${entry.id}`} className="text-2xl font-semibold">Cancel ticket {entry.ticketCode}?</h2>
@@ -24,9 +27,10 @@ export function HostCancelAction({ entry, busy, cancel }: {
           <option value="QUEUE_CLEANUP">Abandoned or old queue entry</option>
         </select>
       </label>
+      {failure?.error && <p role="alert" className="mt-4 text-wine">{failure.error}</p>}
       <div className="mt-6 flex flex-wrap gap-3">
-        <button type="button" disabled={busy || !reason} className="action-button" onClick={async () => { await cancel(entry.id, reason); close(); }}>{busy ? 'Cancelling…' : 'Confirm cancellation'}</button>
-        <button type="button" disabled={busy} className="action-button-secondary" onClick={close}>Keep ticket</button>
+        <button type="button" disabled={busy || !reason || !!failure?.uncertain} className="action-button" onClick={async () => { setFailure(null); const result = await cancel(entry.id, reason); if (result.ok) close(); else setFailure(result); }}>{busy ? 'Cancelling…' : 'Confirm cancellation'}</button>
+        <button type="button" disabled={busy} className="action-button-secondary" onClick={close}>{failure?.uncertain ? 'Close and review queue' : 'Keep ticket'}</button>
       </div>
     </dialog>
   </>;

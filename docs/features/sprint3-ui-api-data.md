@@ -193,3 +193,11 @@ UI: per-WAITING Cancel ticket action, ticket-specific confirmation, required rea
 ### Public display date visibility follow-up — 3 December 2026
 
 The user requested hiding Service date on the public board. Dates remain in the API and `(serviceDate,ticketCode)` identity for correct daily-number handling, but are no longer rendered beside ticket codes. This supersedes the visible-date requirement above.
+
+### Reviewed UI failure recovery and announcements — 3 December 2026
+
+Host cancellation returns an explicit UI outcome. A confirmed rejection retains the reason and displays the error inside the confirmation dialog; success closes it. A network timeout has an unknown outcome: disable another confirmation in that dialog, refresh the board and ask the Host to close/review before a new attempt. Never automatically resubmit.
+
+Floor configuration GET/PUT requests have a ten-second client deadline. A lost/invalid successful response preserves the draft and blocks further saving and activation until the saved configuration is checked. An explicit check loads a comparison without overwriting the draft; loading the saved version is an explicit user choice. Do not automatically reapply new-resource drafts after an unknown save because the original request may already have created them.
+
+Public display announcements use a separate, concise polite live region for called-ticket or availability changes. Waiting-only changes and unchanged polls do not mutate that announcement. The visual waiting board remains readable outside the atomic live region.

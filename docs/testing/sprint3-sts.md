@@ -101,3 +101,7 @@ Public display rollover regression: preserve repeated daily ticket numbers on di
 ### Host WAITING cancellation — 3 December 2026
 
 Check assigned Host cancellation with required reason/confirmation for MANUAL/SEATING, Ready/Not ready, closed queues and expired Customer sessions. Keep ticket history and actor/time/reason, remove from active/public queues, and expose the enumerated reason only in scoped Host history. Reject anonymous/Customer/ungranted Host, invalid/missing/duplicate/unknown JSON keys, foreign entries, CALLED/seated/terminal/repeated requests. Race cancellation against Call Next/Call & Hold: exactly one succeeds, no orphan claims or partial event. Force event insert failure and verify full rollback. Retain existing Customer cancel, No-show, Complete, CSRF and migration-preservation regression.
+
+### Reviewed UI recovery follow-up
+
+Verify Host cancellation preserves its reason on a definite server rejection and can be explicitly retried; a stalled request requires queue review; a lost committed response removes the ticket after refresh without a second POST. Verify stalled/lost committed floor saves release busy state, retain the draft, block writes and offer explicit saved-version comparison. Public display DOM announcement tests must show no announcement mutation for waiting-only/unchanged polls, and an announcement for a new call. Actual screen-reader speech remains a manual accessibility check.

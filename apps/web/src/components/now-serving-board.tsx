@@ -14,15 +14,24 @@ type View = { kind: 'loading' } | { kind: 'serving'; data: NowServing } | { kind
  */
 export function NowServingBoard({ slug }: { slug: string }) {
   const [view, setView] = useState<View>({ kind: 'loading' });
+  const [announcement, setAnnouncement] = useState('');
 
   useEffect(() => {
+    let previous = '';
+    const show = (next: View) => {
+      setView(next);
+      const key = next.kind === 'serving' ? JSON.stringify(next.data.tickets.map(t => [t.serviceDate, t.ticketCode])) : next.kind;
+      if (key === previous) return;
+      previous = key;
+      setAnnouncement(next.kind === 'serving' ? (next.data.tickets.length ? `Now calling ${next.data.tickets.map(t => t.ticketCode).join(', ')}. Please come to the host.` : 'No ticket is being called right now.') : next.kind === 'missing' ? 'This display is not available.' : 'Display unavailable. Trying again shortly.');
+    };
     const visible = () => document.visibilityState === 'visible';
     const poller = createPoller<NowServing | null>({
       read: signal => readNowServing(slug, signal),
-      onData: data => setView(data === null ? { kind: 'missing' } : { kind: 'serving', data }),
-      onFailure: () => setView({ kind: 'unavailable' }),
+      onData: data => show(data === null ? { kind: 'missing' } : { kind: 'serving', data }),
+      onFailure: () => show({ kind: 'unavailable' }),
       // Not expected (404 is mapped to data); still never keep an old call on screen.
-      onAccessLost: () => setView({ kind: 'missing' }),
+      onAccessLost: () => show({ kind: 'missing' }),
       isVisible: visible,
     });
     const onVisibility = () => poller.visibilityChanged();
@@ -34,7 +43,8 @@ export function NowServingBoard({ slug }: { slug: string }) {
 
   return <section aria-labelledby="now-serving-heading" className="mt-10">
     <h1 id="now-serving-heading" className="text-3xl font-semibold sm:text-5xl">Now serving</h1>
-    <div role="status" aria-live="polite" aria-atomic="true" className="mt-8" data-testid="now-serving">
+    <p role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="call-announcement">{announcement}</p>
+    <div className="mt-8" data-testid="now-serving">
       {view.kind === 'loading' && <p className="text-xl">Loading…</p>}
       {view.kind === 'missing' && <p className="text-xl">This display is not available.</p>}
       {view.kind === 'unavailable' && <p className="text-xl">Display unavailable. Trying again shortly.</p>}

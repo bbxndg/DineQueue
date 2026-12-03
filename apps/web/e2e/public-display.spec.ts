@@ -104,12 +104,25 @@ test('P03 lifecycle propagation, visible-only single-flight polling, failure cle
     await page.goto(`/public/now-serving/${slug}`);
     await expect(page.getByTestId('now-serving')).toContainText('No ticket is being called right now.', AUTO);
 
+    const announcement = page.getByTestId('call-announcement');
+    await expect(announcement).toHaveText('No ticket is being called right now.');
+    await announcement.evaluate(el => {
+      el.setAttribute('data-changes', '0');
+      new MutationObserver(() => el.setAttribute('data-changes', String(Number(el.getAttribute('data-changes')) + 1)))
+        .observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    await expect(page.getByTestId('now-serving')).not.toHaveAttribute('aria-live', 'polite');
     // Call appears without reload; completion clears it.
     const first = await join(f.customer, f.queue);
     await expect(page.getByTestId('waiting-code')).toHaveText([first.ticketCode], AUTO);
+    await expect(announcement).toHaveAttribute('data-changes', '0');
     await setReady(f.customer, first.id, true);
     await hostPost(f.host, f.queue, '/call-next');
     await expect(page.getByTestId('called-code')).toHaveText([first.ticketCode], AUTO);
+    await expect(announcement).toHaveText(`Now calling ${first.ticketCode}. Please come to the host.`);
+    const announced = await announcement.getAttribute('data-changes');
+    await page.waitForTimeout(6000);
+    await expect(announcement).toHaveAttribute('data-changes', announced!);
     await expect(page.getByTestId('waiting-code')).toHaveCount(0);
     await hostPost(f.host, f.queue, `/entries/${first.id}/complete`);
     await expect(page.getByTestId('now-serving')).toContainText('No ticket is being called right now.', AUTO);

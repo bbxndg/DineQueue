@@ -35,6 +35,7 @@ const nextConfig = {
       { source: '/api/v1/host/queues/:queueId/expire-holds', destination: `${backendOrigin}/api/v1/host/queues/:queueId/expire-holds` },
       { source: '/api/v1/host/queues/:queueId/call-next', destination: `${backendOrigin}/api/v1/host/queues/:queueId/call-next` },
       { source: '/api/v1/host/queues/:queueId/entries/:entryId/complete', destination: `${backendOrigin}/api/v1/host/queues/:queueId/entries/:entryId/complete` },
+      { source: '/api/v1/host/queues/:queueId/entries/:entryId/cancel', destination: `${backendOrigin}/api/v1/host/queues/:queueId/entries/:entryId/cancel` },
       { source: '/api/v1/host/queues/:queueId/entries/:entryId/no-show', destination: `${backendOrigin}/api/v1/host/queues/:queueId/entries/:entryId/no-show` },
       { source: '/api/v1/host/queues/:queueId/enable-seating', destination: `${backendOrigin}/api/v1/host/queues/:queueId/enable-seating` },
       { source: '/api/v1/host/restaurants', destination: `${backendOrigin}/api/v1/host/restaurants` },

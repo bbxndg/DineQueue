@@ -50,3 +50,10 @@ test('report ratios must reconcile with their counts and table times', () => {
     { ...valid.metrics, noShowRate: { value: null, numerator: 1, denominator: 0 } },
   ]) assert.throws(() => parseOperationsReport({ ...valid, metrics: change }, 'queue', filters));
 });
+
+test('Host cancellation history accepts only known enum reasons on HOST_CANCEL events', () => {
+  assert.equal(parseOperationHistory({ ...page, items: [{...row,action:'HOST_CANCEL',reasonCode:'CUSTOMER_LEFT'}] }, filters).items[0].reasonCode, 'CUSTOMER_LEFT');
+  for (const bad of [{action:'HOST_CANCEL',reasonCode:'free text'}, {action:'SEAT',reasonCode:'CUSTOMER_LEFT'}, {action:'HOST_CANCEL',reasonCode:null}]) {
+    assert.throws(()=>parseOperationHistory({...page,items:[{...row,...bad}]},filters));
+  }
+});

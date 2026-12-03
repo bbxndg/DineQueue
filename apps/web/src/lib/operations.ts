@@ -1,5 +1,5 @@
 export type OperationFilters = { from: string; to: string; zoneId: string };
-export type OperationHistoryItem = { eventKey: string; ticketCode: string; partySize: number; action: string; occurredAt: string; tableCodes: string[]; origin: 'EVENT' | 'LEGACY_TICKET' };
+export type OperationHistoryItem = { reasonCode?: string; eventKey: string; ticketCode: string; partySize: number; action: string; occurredAt: string; tableCodes: string[]; origin: 'EVENT' | 'LEGACY_TICKET' };
 export type OperationHistoryPage = { items: OperationHistoryItem[]; nextCursor: string | null; timezone: string; from: string; to: string; excludesUnassigned: boolean };
 export const durationNames = ['waitSeconds', 'holdToSeatSeconds', 'diningSeconds', 'cleaningSeconds', 'turnoverSeconds'] as const;
 export const countNames = ['completed', 'cancelled', 'noShow', 'seatedGroups', 'closedGroups', 'waitingCount'] as const;
@@ -35,7 +35,7 @@ export function parseOperationHistory(value: unknown, filters: OperationFilters)
   const keys = new Set<string>();
   for (const row of value.items) {
     if (!record(row) || typeof row.eventKey !== 'string' || keys.has(row.eventKey) || typeof row.ticketCode !== 'string'
-      || !count(row.partySize) || row.partySize < 1 || row.partySize > 16 || typeof row.action !== 'string'
+      || !count(row.partySize) || row.partySize < 1 || row.partySize > 16 || typeof row.action !== 'string' || (row.reasonCode !== undefined && (typeof row.reasonCode !== 'string' || row.action !== 'HOST_CANCEL' || !['CUSTOMER_LEFT', 'CUSTOMER_REQUEST', 'QUEUE_CLEANUP'].includes(String(row.reasonCode))))
       || !instant(row.occurredAt) || !['EVENT', 'LEGACY_TICKET'].includes(String(row.origin))
       || !Array.isArray(row.tableCodes) || row.tableCodes.some(code => typeof code !== 'string')) return invalid();
     keys.add(row.eventKey);

@@ -156,10 +156,6 @@ func TestF19PlanRejectsInvalidGraph(t *testing.T) {
 		"duplicate edge": func(m map[string]any) {
 			m["connections"] = append(m["connections"].([]any), map[string]any{"zoneRef": map[string]any{"id": zoneT}, "tableARef": map[string]any{"id": tabT4}, "tableBRef": map[string]any{"id": tabT5}, "isActive": true})
 		},
-		"edge to out-of-service": func(m map[string]any) { row(m, "tables", 0)["inService"] = false },
-		"in service, inactive zone": func(m map[string]any) {
-			row(m, "zones", 0)["isActive"] = false
-		},
 		"new unapproved edge": func(m map[string]any) {
 			m["tables"] = append(m["tables"].([]any), map[string]any{"key": "t6", "zoneRef": map[string]any{"id": zoneT}, "code": "T6", "capacity": 2, "inService": true, "positionX": 80, "positionY": 50})
 			m["connections"] = append(m["connections"].([]any), map[string]any{"zoneRef": map[string]any{"id": zoneT}, "tableARef": map[string]any{"id": tabT5}, "tableBRef": map[string]any{"key": "t6"}, "isActive": false})
@@ -264,5 +260,31 @@ func TestF19PlanBusyAndHistoryGuards(t *testing.T) {
 	}))
 	if err != nil || len(p.tableUpdates) != 2 {
 		t.Fatalf("swap: %v", err)
+	}
+}
+
+func TestF19PauseAndArchivePlans(t *testing.T) {
+	for _, edit := range []func(map[string]any){
+		func(m map[string]any) { row(m, "zones", 1)["isActive"] = false },
+		func(m map[string]any) { row(m, "tables", 0)["inService"] = false },
+		func(m map[string]any) { row(m, "zones", 1)["archived"] = true },
+		func(m map[string]any) { row(m, "tables", 0)["archived"] = true },
+	} {
+		p, err := plan(t, setupState(), setupBody(edit))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.tableUpdates) == 0 {
+			t.Fatal("pause/archive did not change table availability")
+		}
+		if len(p.connectionUpdates) != 0 {
+			t.Fatal("pause/archive retired connection configuration")
+		}
+	}
+	for _, field := range []string{"zones", "tables"} {
+		_, err := ParseFloorConfigurationUpdate(setupBody(func(m map[string]any) { row(m, field, 0)["archived"] = "true" }))
+		if status(err) != 400 {
+			t.Fatal("nonboolean archived accepted")
+		}
 	}
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseConfiguration, draftFrom, toRequest, isDirty, draftProblems, rebaseDraft, describeChanges, nextKey, pairPreview } from '../src/lib/floor-setup.ts';
+import { parseConfiguration, draftFrom, toRequest, isDirty, draftProblems, rebaseDraft, describeChanges, nextKey, nextTablePosition, pairPreview } from '../src/lib/floor-setup.ts';
 
 const config = () => ({
   restaurantId: 'r1', restaurantName: 'Bistro', timezone: 'Asia/Bangkok', layoutVersion: 4,
@@ -39,9 +39,9 @@ test('F-19 request uses ids for existing rows, request-local keys for new rows a
   const body = toRequest(draft);
   assert.deepEqual(Object.keys(body), ['expectedLayoutVersion', 'zones', 'tables', 'connections']);
   assert.equal(body.expectedLayoutVersion, 4);
-  assert.deepEqual(body.zones.at(-1), { key: 'zone-1', name: 'Garden', isActive: true });
-  assert.deepEqual(body.tables.at(-1), { key: 'table-1', zoneRef: { key: 'zone-1' }, code: 'T8', capacity: 2, inService: true, positionX: 1, positionY: 2 });
-  assert.deepEqual(body.tables[0], { id: 'a4', zoneRef: { id: 'z1' }, code: 'T4', capacity: 6, inService: true, positionX: 20, positionY: 50 });
+  assert.deepEqual(body.zones.at(-1), { archived: false, key: 'zone-1', name: 'Garden', isActive: true });
+  assert.deepEqual(body.tables.at(-1), { archived: false, key: 'table-1', zoneRef: { key: 'zone-1' }, code: 'T8', capacity: 2, inService: true, positionX: 1, positionY: 2 });
+  assert.deepEqual(body.tables[0], { archived: false, id: 'a4', zoneRef: { id: 'z1' }, code: 'T4', capacity: 6, inService: true, positionX: 20, positionY: 50 });
   assert.ok(body.tables.every(t => !('status' in t) && !('version' in t) && !('busy' in t)));
   assert.equal(isDirty(draft, cfg), true);
   assert.deepEqual(pairPreview(draft, 'a4', 'b5'), { label: 'T4 + T5', seats: 10 });
@@ -61,7 +61,7 @@ test('F-19 client preview mirrors busy, history, zone and connection rules', () 
   draft.tables[1].code = 't7';
   draft.tables[2].zoneRef = 'z1';
   const problems = draftProblems(draft, cfg).join('\n');
-  for (const text of ['T4 is busy', 'touches a busy table', 'Zone Terrace has a busy table', 'used more than once', 'inactive zone must be out of service']) {
+  for (const text of ['T4 is busy', 'touches a busy table', 'Zone Terrace has a busy table', 'used more than once']) {
     assert.match(problems, new RegExp(text), text);
   }
   const locked = config(); locked.tables[2].zoneLocked = true;
@@ -93,4 +93,54 @@ test('F-19 stale reconciliation keeps user edits, takes untouched latest values 
   const changes = describeChanges(base, latest).join('\n');
   assert.match(changes, /Zone Bar was added/);
   assert.match(changes, /Table T4: positionX changed/);
+});
+
+test('F-19 label limits count Unicode code points like the API', () => {
+  const cfg = config();
+  const draft = draftFrom(cfg);
+  draft.zones[0].name = '😀'.repeat(100);
+  draft.tables[0].code = '😀'.repeat(20);
+  assert.deepEqual(draftProblems(draft, cfg), []);
+  const body = toRequest(draft);
+  assert.equal(body.zones[0].name, '😀'.repeat(100));
+  assert.equal(body.tables[0].code, '😀'.repeat(20));
+  draft.zones[0].name += '😀';
+  draft.tables[0].code += '😀';
+  const problems = draftProblems(draft, cfg).join('\n');
+  assert.match(problems, /Every zone needs a name of 1–100 characters/);
+  assert.match(problems, /Every table needs a code of 1–20 characters/);
+});
+
+
+test('F-19 suggested positions use free space in the selected zone without changing saved rows', () => {
+  const draft = draftFrom(config());
+  const before = JSON.stringify(draft);
+  const point = nextTablePosition(draft, 'z1');
+  assert.equal(JSON.stringify(draft), before);
+  assert.ok(point.positionX >= 0 && point.positionX <= 100);
+  assert.ok(point.positionY >= 0 && point.positionY <= 100);
+  assert.ok(draft.tables.filter(t => t.zoneRef === 'z1').every(t => t.positionX !== point.positionX || t.positionY !== point.positionY));
+  assert.deepEqual(nextTablePosition(draft, 'empty-zone'), { positionX: 50, positionY: 50 });
+  const empty = { ...draft, tables: [] };
+  const first = nextTablePosition(empty, 'z1');
+  empty.tables.push({ ...draft.tables[0], ...first });
+  const second = nextTablePosition(empty, 'z1');
+  assert.notDeepEqual(first, second);
+  assert.equal(empty.connections.length, draft.connections.length);
+});
+
+
+test('pause/archive preserve configured connections while busy archive is refused', () => {
+  const cfg=config(), d=draftFrom(cfg);
+  d.zones[0].isActive=false;
+  assert.deepEqual(draftProblems(d,cfg),[]);
+  assert.equal(d.tables[0].inService,true);
+  assert.equal(toRequest(d).connections[0].isActive,true);
+  d.zones[0].archived=true;
+  assert.deepEqual(draftProblems(d,cfg),[]);
+  assert.equal(toRequest(d).zones[0].archived,true);
+  cfg.tables[0].busy=true;
+  assert.match(draftProblems(d,cfg).join(),/busy/);
+  const table=draftFrom(config());table.tables[0].archived=true;
+  assert.equal(toRequest(table).tables[0].archived,true);
 });

@@ -19,7 +19,7 @@ export function RefreshTicket() {
   }
 
   return <button disabled={busy} onClick={refresh}
-    className="font-semibold text-wine underline disabled:opacity-60">
+    className="action-button-secondary">
     {busy ? 'Refreshing…' : 'Refresh status'}
   </button>;
 }

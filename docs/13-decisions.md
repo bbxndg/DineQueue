@@ -331,3 +331,28 @@ Status: **PROPOSED; implemented locally on `feat6/sprint3-public-display`, uncom
 - The public route has no authentication middleware, keeps the existing 5 s deadline, and returns only `{tickets:[{ticketCode,status:"CALLED"}]}`. The page fetches cookie-free and treats 404 as "not available" while continuing to poll.
 - Settings changes are not written to `floor_configuration_audit` (its `action` CHECK allows only layout/activation). After review on PR #78, migration `0012_queue_display_audit.sql` adds a separate append-only `queue_display_audit` (actor, version, before/after enabled and slug), written in the same transaction as each accepted change.
 - After review on PR #78, `/api/v1/public/*` has a per-IP limit of 120 requests/minute (429 `RATE_LIMITED` with `Retry-After`, fail-closed at 10,000 tracked IPs), mirroring the login limiter. **Open deployment decision:** the API trusts no proxy header, so behind the Next.js rewrite every browser shares the Next server's IP and the limit becomes one shared budget (about ten 5 s kiosks). The existing login limiter has the same property. Fixing it needs a reviewed trusted-proxy / `X-Forwarded-For` configuration, which is outside this PR.
+
+
+## User-directed floor combination update — 1 December 2026
+
+The user requested nearby horizontal/vertical pairs and three-table L groups, while rejecting three collinear tables as impractical. Approved edges remain explicit persisted configuration; proximity alone does not create a runtime edge. The localhost M grid has explicit immediate horizontal and vertical neighbor connections, excluding the large center aisle. Preview and transactional call revalidation reject collinear triples using authoritative saved positions (normalized cross-product tolerance 1e-6); pairs remain valid. Position edits therefore also affect triple suitability and invalidate previews through the existing layout version. This supersedes the earlier position-independent three-table chain policy; it is a user decision, not TA approval.
+
+## User-directed public queue board — 1 December 2026
+
+The user authorized adding WAITING ticket codes to the enabled public display, in joined_at/ID order, alongside the current call. Highlight the latest call; retain any other CALLED records if supported by a future lifecycle. The current database enforces one CALLED record per queue; this change does not relax it. Display only code/status, never customer identity or private identifiers. Explain that readiness and available tables determine calling order. Completed/seated and other terminal records are excluded. Existing default-off, grants, no-store, polling and failure clearing remain. This supersedes the CALLED-only DTO above, without changing queue selection rules.
+
+## User-directed reversible floor archive — 3 December 2026
+
+Separate temporary availability from archive. Both retain identities, history and configured connections; archived resources leave the working floor and can be restored through Show archived. Persist desired service separately from operational status so reopening a zone after Save/reload restores eligible idle tables, while individually paused/archived children stay unavailable. Busy/claimed groups prohibit archive/pause under the existing transaction lock. No hard deletion of saved inventory. This replaces automatic connection retirement when merely pausing a zone/table.
+
+## Public display ticket identity across dates — 3 December 2026
+
+The audit reproduced a valid repeated daily ticket number making the public board unavailable. Preserve outstanding tickets across service dates and publish the stored service date alongside each code/status, using `(serviceDate,ticketCode)` for validation/render identity. This changes the public allowlist to include only the date (no clock timestamp, private ID or customer identity), disambiguates called and waiting tickets visibly, and leaves rollover handling/queue selection unchanged. No schema migration or deletion of old tickets.
+
+## Host cancellation of abandoned waiting tickets — 3 December 2026
+
+The user authorized assigned Hosts to cancel abandoned WAITING tickets with a required enumerated reason and confirmation. Preserve history, actor/time/reason, queue-scoped permissions and atomic audit/rollback. Distinguish HOST_CANCEL from CUSTOMER_CANCEL. No automatic cleanup based on session inactivity. Called/held tickets retain the No-show flow; seated/terminal entries are refused. Serialize against Call Next/hold/customer cancellation.
+
+### Public display date visibility follow-up — 3 December 2026
+
+The user requested hiding Service date on the public board. Dates remain in the API and `(serviceDate,ticketCode)` identity for correct daily-number handling, but are no longer rendered beside ticket codes. This supersedes the visible-date requirement above.

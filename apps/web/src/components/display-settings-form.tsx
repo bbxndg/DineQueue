@@ -49,24 +49,24 @@ export function DisplaySettingsForm({ queueId, initial, csrfToken }: { queueId: 
     } finally { setBusy(false); }
   }
 
-  return <form onSubmit={save} className="mt-6 grid max-w-xl gap-5" aria-busy={busy}>
-    <label className="grid gap-2 font-semibold">Display address
+  return <form onSubmit={save} className="mt-6 grid w-full min-w-0 max-w-xl grid-cols-1 gap-5 [overflow-wrap:anywhere]" aria-busy={busy}>
+    <label className="grid min-w-0 gap-2 font-semibold">Display address
       <span className="text-sm font-normal">Used in the public link. 3–64 lowercase letters, numbers and hyphens.</span>
       <input value={slug} onChange={e => setSlug(e.target.value)} aria-invalid={slug !== '' && !validSlug} autoComplete="off" spellCheck={false}
-        className="min-h-11 rounded-lg border border-wine/30 bg-white px-3 font-normal" />
+        className="min-h-11 w-full min-w-0 max-w-full rounded-lg border border-wine/30 bg-white px-3 font-normal" />
     </label>
     <label className="flex items-center gap-3 font-semibold">
       <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} className="h-5 w-5" />
       Show the public now-serving display
     </label>
-    <p className="text-sm">The public display shows only the ticket codes currently being called. No names or other details are shown.</p>
+    <p className="text-sm">The public display shows called and waiting ticket codes with their service dates. No names or other details are shown.</p>
     <div className="flex flex-wrap items-center gap-4">
       <button disabled={busy} className="min-h-11 rounded-lg bg-wine px-5 font-semibold text-white disabled:opacity-60">{busy ? 'Saving…' : 'Save display settings'}</button>
-      <button type="button" disabled={busy} onClick={() => router.refresh()} className="min-h-11 font-semibold text-wine underline disabled:opacity-60">Reload</button>
+      <button type="button" disabled={busy} onClick={() => router.refresh()} className="action-button-secondary">Reload</button>
     </div>
     {error && <p role="alert" className="text-wine">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     <p className="text-sm" data-testid="display-status">Current: {saved.enabled ? 'On' : 'Off'}{saved.slug ? ` · /public/now-serving/${saved.slug}` : ''} · version {saved.version}</p>
-    {saved.enabled && saved.slug && <Link href={`/public/now-serving/${saved.slug}`} prefetch={false} target="_blank" className="font-semibold text-wine underline">Open public display</Link>}
+    {saved.enabled && saved.slug && <Link href={`/public/now-serving/${saved.slug}`} prefetch={false} target="_blank" className="action-button">Open public display</Link>}
   </form>;
 }

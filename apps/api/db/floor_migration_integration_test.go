@@ -113,7 +113,7 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 		var actual string
 		projection := "to_jsonb(t)"
 		if table == "queue_entries" {
-			projection = "to_jsonb(t) - ARRAY['cancelled_at','cancelled_by','no_show_at','no_show_by','no_show_reason']"
+			projection = "to_jsonb(t) - ARRAY['cancel_reason','cancelled_at','cancelled_by','no_show_at','no_show_by','no_show_reason']"
 		}
 		if err := database.Raw("SELECT jsonb_agg(" + projection + " ORDER BY (" + projection + ")::text)::text FROM " + table + " t").Scan(&actual).Error; err != nil {
 			t.Fatal(err)
@@ -129,7 +129,7 @@ func TestFloorMigrationPreservesLegacyRows(t *testing.T) {
 	}
 	var versions int64
 	database.Table("schema_migrations").Count(&versions)
-	if versions != 12 {
+	if versions != 14 {
 		t.Fatalf("versions %d", versions)
 	}
 	// F-19 (0009): no configuration grant or audit row is created for anyone.

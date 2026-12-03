@@ -57,8 +57,8 @@ Feat 3 executes these cases in the working tree on `feat3/sprint3-queues-custome
 | ID | AC | Level / precondition and input | Expected result |
 |---|---|---|---|
 | P01 | 08 | API/DB: unknown/disabled/enabled slug; malformed slug; duplicate settings slug | Unknown/disabled404, malformed400; enabled exact public DTO; duplicate slug409 |
-| P02 | 08 | API/security: all public success/error response keys and page/source; Customer/ordinary Host attempts enablement | No IDs/names/emails/notes/timestamps/session data; writes require scoped config+queue grants and Origin/CSRF |
-| P03 | 08 | Browser: call then complete/no-show, hidden/visible, read failure | Code/status updates then clears; visible polling single-flight; unavailable shown on failure rather than stale current call |
+| P02 | 08 | API/security: all public success/error response keys and page/source; Customer/ordinary Host attempts enablement | Only code/status/serviceDate; no IDs/names/emails/notes/clock timestamps/session data; writes require scoped config+queue grants and Origin/CSRF |
+| P03 | 08 | Browser: call then complete/no-show, hidden/visible, read failure | Called/latest and join-ordered waiting code/status update; terminal tickets clear; visible polling single-flight; unavailable shown on failure rather than stale current call |
 
 P01–P03 were executed locally on uncommitted changes over `e91917e`; see [public display results](sprint3-public-display-results.md). They are not results for a committed or deployed SHA.
 
@@ -91,3 +91,17 @@ G01–G03 were executed locally on integrated `d960f3f` (G03 and the final brows
 ## Execution record to complete during implementation
 
 For each executed case record test ID/name, command or manual steps, ICT timestamp, tested full SHA, environment/DB fixture identifier, expected/actual result, exit code and log/CI link. RED/GREEN records must identify the pre-change and changed commits. Screenshots must retain their real URL/environment and no credential values. A deployment alone is not authenticated acceptance. Mark a case PASS only after its expected result is observed; record FAIL/BLOCKED/NOT RUN and defect/retest issue otherwise. Teammate approval and final acceptance are separate from a passing test run.
+
+### Floor archive and temporary pause revision — 3 December 2026
+
+F-19 regression: Archive/Restore a table and a zone through Save/reload; hide archived inventory from the working floor, expose in setup only with Show archived; keep IDs, connections and existing historical rows. Pause and resume a zone/table across Save/reload; independently paused/archived children stay unavailable. Reject archive/pause for each HELD/OCCUPIED/DIRTY/CLEANING or live-claim case with atomic rollback. Retain auth/CSRF, stale-version, historical-zone and graph protection. Migration 0013 must preserve pre-existing field values and initialize archive flags false. Verification is recorded in `floor-archive-results.md`.
+
+Public display rollover regression: preserve repeated daily ticket numbers on different stored service dates, both WAITING/WAITING and CALLED/WAITING; render service dates without browser timezone conversion. Reject repeated `(serviceDate,ticketCode)` identities and malformed/missing/impossible dates, while retaining strict private-field exclusion and unavailable/retry behavior for invalid responses.
+
+### Host WAITING cancellation — 3 December 2026
+
+Check assigned Host cancellation with required reason/confirmation for MANUAL/SEATING, Ready/Not ready, closed queues and expired Customer sessions. Keep ticket history and actor/time/reason, remove from active/public queues, and expose the enumerated reason only in scoped Host history. Reject anonymous/Customer/ungranted Host, invalid/missing/duplicate/unknown JSON keys, foreign entries, CALLED/seated/terminal/repeated requests. Race cancellation against Call Next/Call & Hold: exactly one succeeds, no orphan claims or partial event. Force event insert failure and verify full rollback. Retain existing Customer cancel, No-show, Complete, CSRF and migration-preservation regression.
+
+### Reviewed UI recovery follow-up
+
+Verify Host cancellation preserves its reason on a definite server rejection and can be explicitly retried; a stalled request requires queue review; a lost committed response removes the ticket after refresh without a second POST. Verify stalled/lost committed floor saves release busy state, retain the draft, block writes and offer explicit saved-version comparison. Public display DOM announcement tests must show no announcement mutation for waiting-only/unchanged polls, and an announcement for a new call. Actual screen-reader speech remains a manual accessibility check.

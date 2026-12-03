@@ -52,9 +52,12 @@ Candidate ranking (team proposal): **fewest tables → smallest unused capacity 
 | `WAITING` | Call next (S1) | `CALLED` | authorized Host, oldest Ready WAITING in MANUAL mode, no concurrent CALLED ticket | 1 |
 | `CALLED` | Complete manually (S1) | `COMPLETED` | authorized Host; means waitlist handled, not meal completed | 1 |
 | `WAITING` | Cancel | `CANCELLED` | ticket owner; cancellation window policy | 2 |
+| `WAITING` | Host cancel | `CANCELLED` | authorized queue Host, explicit confirmation and reason; no live seating assignment; audit retained | 3 follow-up |
 | `WAITING` | Match + Call + Hold | `CALLED` | authorized Host, qualifying selected set, oldest fitting Ready party, no other CALLED | 2 |
 | `CALLED` | Seat confirmed | `COMPLETED` | active HELD assignment of same group; all selected tables moved to OCCUPIED | 2 |
 | `CALLED` | Mark no-show | `NO_SHOW` | authorized Host; release entire held set | 2 |
+
+Host cancellation works for Ready and Not ready tickets in MANUAL or SEATING mode, including a queue closed to new joins. Session expiry or inactivity never cancels a ticket automatically. CALLED/HELD tickets use the existing No-show flow.
 
 No transition out of `COMPLETED`, `CANCELLED`, `NO_SHOW`. No user-provided status or ticket number is authoritative. The S1 `Complete` endpoint's meaning is **revised in S2**; contract/test revisions must precede code changes. For SEATING queues guard bare call/complete and require the explicit new routes. MANUAL preserves Lab 7; activation requires no legacy CALLED and preserves existing WAITING/history. See the S2 contract for the exact compatibility boundary.
 

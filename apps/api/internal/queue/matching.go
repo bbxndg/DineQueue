@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 	"net/url"
 	"sort"
 	"strings"
@@ -139,6 +140,9 @@ func (s *Service) Matching(ctx context.Context, user auth.User, queueID string, 
 				}
 				seats += t.Capacity
 			}
+			if straightTableTriple(ids, byID) {
+				return matchError("STRAIGHT_TABLE_TRIPLE")
+			}
 			if !matching.Connected(ids, edges) {
 				return matchError("TABLES_NOT_CONNECTED")
 			}
@@ -213,7 +217,13 @@ func (s *Service) Matching(ctx context.Context, user auth.User, queueID string, 
 			}
 		}
 		candidates := matching.Recommend(tables, edges, p.Entry.PartySize)
-		for i, c := range candidates {
+		valid := candidates[:0]
+		for _, c := range candidates {
+			if !straightTableTriple(c.IDs, byID) {
+				valid = append(valid, c)
+			}
+		}
+		for i, c := range valid {
 			if len(ids) > 0 && strings.Join(c.IDs, ",") != strings.Join(ids, ",") {
 				continue
 			}
@@ -262,4 +272,16 @@ func (h *HTTP) matching(c fiber.Ctx) error {
 	}
 	c.Set("Cache-Control", "no-store")
 	return c.JSON(p)
+}
+
+// Three-table straight lines are unsuitable for combining; approved pairs remain valid.
+func straightTableTriple(ids []string, tables map[string]FloorTable) bool {
+	if len(ids) != 3 {
+		return false
+	}
+	a, b, c := tables[ids[0]], tables[ids[1]], tables[ids[2]]
+	dx, dy := b.PositionX-a.PositionX, b.PositionY-a.PositionY
+	ex, ey := c.PositionX-a.PositionX, c.PositionY-a.PositionY
+	scale := math.Hypot(dx, dy) * math.Hypot(ex, ey)
+	return scale == 0 || math.Abs(dx*ey-dy*ex) <= 1e-6*scale
 }

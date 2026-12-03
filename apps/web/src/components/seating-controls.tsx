@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Assignment, FloorSnapshot } from '@/lib/floor';
 export type SeatingMutation = (path: string, body: object) => Promise<void>;
 export type CallPreview = { entry: { id: string; ticketCode: string; partySize: number } | null; entryVersion: number | null; layoutVersion: number; candidates: { tableIds: string[]; tableVersions: { tableId: string; version: number }[]; totalSeats: number; selectionReason: string }[]; availabilityReason: string | null };
+const subscribeHydration = () => () => {};
 const button = 'min-h-11 rounded-lg border border-wine px-4 py-2 font-semibold text-wine disabled:opacity-50';
 export function CallHoldControl({ preview, floor, disabled, mutate }: { preview: CallPreview; floor: FloorSnapshot; disabled: boolean; mutate: SeatingMutation }) {
   const [confirming, setConfirming] = useState(false);
@@ -21,6 +22,7 @@ export function CallHoldControl({ preview, floor, disabled, mutate }: { preview:
   </div>;
 }
 function HeldAssignment({ assignment: a, floor, disabled, mutate }: { assignment: Assignment; floor: FloorSnapshot; disabled: boolean; mutate: SeatingMutation }) {
+ const mounted = useSyncExternalStore(subscribeHydration, () => true, () => false);
  const [confirming, setConfirming] = useState<'seat' | 'no-show' | Turnover | null>(null);
  const [now, setNow] = useState(() => Date.parse(floor.serverNow));
  useEffect(() => {
@@ -43,7 +45,7 @@ function HeldAssignment({ assignment: a, floor, disabled, mutate }: { assignment
    <h3 className="font-semibold">{names} · {stateLabel(a)}</h3>
    {a.ticketCode && <p className="text-sm">Ticket {a.ticketCode}</p>}
    {a.status === 'HELD' && <>
-     <p>Hold deadline: {new Date(a.holdExpiresAt).toLocaleString()} · {Math.max(0, Math.ceil((Date.parse(a.holdExpiresAt) - now) / 1000))} seconds remaining</p>
+     <p>Hold deadline: {mounted ? new Date(a.holdExpiresAt).toLocaleString() : a.holdExpiresAt} · {Math.max(0, Math.ceil((Date.parse(a.holdExpiresAt) - now) / 1000))} seconds remaining</p>
      {expired ? <><p>The hold deadline has passed. Release the expired hold to update the ticket and tables.</p><button className={button} disabled={disabled} onClick={() => mutate('/expire-holds', { idempotencyKey: crypto.randomUUID() })}>Release expired holds</button></> : confirming === 'seat' ? <div role="group" aria-label="Confirm seating">
        <p>Confirm the party has arrived and seat them at all selected tables?</p>
        <button className={button} disabled={disabled} onClick={() => mutate(`/seating-assignments/${a.id}/seat`, { expectedVersion: a.version, idempotencyKey: crypto.randomUUID() })}>Confirm Seat</button>

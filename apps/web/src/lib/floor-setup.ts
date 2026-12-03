@@ -2,8 +2,8 @@
 // busy state and validation; these helpers only shape requests, preview errors
 // and keep local edits explicit during stale-layout reconciliation.
 
-export type SetupZone = { id: string; name: string; isActive: boolean };
-export type SetupTable = {
+export type SetupZone = { archived?: boolean; id: string; name: string; isActive: boolean };
+export type SetupTable = { archived?: boolean;
   id: string; zoneId: string; code: string; capacity: number; status: string; inService: boolean;
   busy: boolean; zoneLocked: boolean; positionX: number; positionY: number; version: number;
 };
@@ -29,14 +29,14 @@ export function parseConfiguration(value: unknown, restaurantId: string): FloorC
     || !Array.isArray(value.tables) || !Array.isArray(value.connections) || !Array.isArray(value.queues)) return invalid();
   const zoneIds = new Set<string>();
   for (const z of value.zones) {
-    if (!record(z) || typeof z.id !== 'string' || zoneIds.has(z.id) || typeof z.name !== 'string' || typeof z.isActive !== 'boolean') invalid();
+    if (!record(z) || typeof z.id !== 'string' || zoneIds.has(z.id) || typeof z.name !== 'string' || typeof z.isActive !== 'boolean' || (z.archived !== undefined && typeof z.archived !== 'boolean')) invalid();
     zoneIds.add((z as SetupZone).id);
   }
   const tables = new Map<string, SetupTable>();
   for (const t of value.tables) {
     if (!record(t) || typeof t.id !== 'string' || tables.has(t.id) || !zoneIds.has(String(t.zoneId)) || typeof t.code !== 'string'
       || !positive(t.capacity) || (t.capacity as number) > 8 || !statuses.includes(String(t.status)) || typeof t.inService !== 'boolean'
-      || typeof t.busy !== 'boolean' || typeof t.zoneLocked !== 'boolean' || !coordinate(t.positionX) || !coordinate(t.positionY)
+      || (t.archived !== undefined && typeof t.archived !== 'boolean') || typeof t.busy !== 'boolean' || typeof t.zoneLocked !== 'boolean' || !coordinate(t.positionX) || !coordinate(t.positionY)
       || !positive(t.version)) invalid();
     tables.set((t as SetupTable).id, t as SetupTable);
   }
@@ -63,8 +63,8 @@ export function parseRestaurants(value: unknown): ConfigurableRestaurant[] {
 }
 
 // Draft rows use `ref`: the UUID of an existing row, or `new:<key>` for a new one.
-export type DraftZone = { ref: string; name: string; isActive: boolean };
-export type DraftTable = { ref: string; zoneRef: string; code: string; capacity: number; inService: boolean; positionX: number; positionY: number };
+export type DraftZone = { archived?: boolean; ref: string; name: string; isActive: boolean };
+export type DraftTable = { archived?: boolean; ref: string; zoneRef: string; code: string; capacity: number; inService: boolean; positionX: number; positionY: number };
 export type DraftConnection = { zoneRef: string; aRef: string; bRef: string; isActive: boolean };
 export type Draft = { baseVersion: number; zones: DraftZone[]; tables: DraftTable[]; connections: DraftConnection[] };
 
@@ -75,8 +75,8 @@ const refBody = (ref: string) => (isNew(ref) ? { key: keyOf(ref) } : { id: ref }
 export function draftFrom(cfg: FloorConfiguration): Draft {
   return {
     baseVersion: cfg.layoutVersion,
-    zones: cfg.zones.map(z => ({ ref: z.id, name: z.name, isActive: z.isActive })),
-    tables: cfg.tables.map(t => ({ ref: t.id, zoneRef: t.zoneId, code: t.code, capacity: t.capacity, inService: t.inService, positionX: t.positionX, positionY: t.positionY })),
+    zones: cfg.zones.map(z => ({ ref: z.id, archived: !!z.archived, name: z.name, isActive: z.isActive })),
+    tables: cfg.tables.map(t => ({ ref: t.id, archived: !!t.archived, zoneRef: t.zoneId, code: t.code, capacity: t.capacity, inService: t.inService, positionX: t.positionX, positionY: t.positionY })),
     connections: cfg.connections.map(c => ({ zoneRef: c.zoneId, aRef: c.tableLowId, bRef: c.tableHighId, isActive: c.isActive })),
   };
 }
@@ -85,10 +85,10 @@ export function draftFrom(cfg: FloorConfiguration): Draft {
 export function toRequest(draft: Draft) {
   return {
     expectedLayoutVersion: draft.baseVersion,
-    zones: draft.zones.map(z => ({ ...(isNew(z.ref) ? { key: keyOf(z.ref) } : { id: z.ref }), name: z.name.trim(), isActive: z.isActive })),
+    zones: draft.zones.map(z => ({ ...(isNew(z.ref) ? { key: keyOf(z.ref) } : { id: z.ref }), archived: !!z.archived, name: z.name.trim(), isActive: z.isActive })),
     tables: draft.tables.map(t => ({
       ...(isNew(t.ref) ? { key: keyOf(t.ref) } : { id: t.ref }), zoneRef: refBody(t.zoneRef), code: t.code.trim(), capacity: t.capacity,
-      inService: t.inService, positionX: t.positionX, positionY: t.positionY,
+      archived: !!t.archived, inService: t.inService, positionX: t.positionX, positionY: t.positionY,
     })),
     connections: draft.connections.map(c => ({ zoneRef: refBody(c.zoneRef), tableARef: refBody(c.aRef), tableBRef: refBody(c.bRef), isActive: c.isActive })),
   };
@@ -106,6 +106,17 @@ export function nextKey(prefix: 'zone' | 'table', draft: Draft) {
 
 const pair = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
+/** A suggested position only; it never implies an approved connection. */
+export function nextTablePosition(draft: Draft, zoneRef: string) {
+  const tables = draft.tables.filter(t => t.zoneRef === zoneRef);
+  const axis = [50, 0, 100, 25, 75];
+  const candidates = axis.flatMap(positionY => axis.map(positionX => ({ positionX, positionY })));
+  if (!tables.length) return candidates[0];
+  const clearance = (point: typeof candidates[number]) => Math.min(...tables.map(t =>
+    (point.positionX - t.positionX) ** 2 + (point.positionY - t.positionY) ** 2));
+  return candidates.reduce((best, point) => clearance(point) > clearance(best) ? point : best);
+}
+
 /** Client preview of the server's rules; the server remains authoritative. */
 export function draftProblems(draft: Draft, cfg: FloorConfiguration): string[] {
   const problems: string[] = [];
@@ -115,22 +126,22 @@ export function draftProblems(draft: Draft, cfg: FloorConfiguration): string[] {
   const names = new Set<string>();
   for (const z of draft.zones) {
     const name = z.name.trim();
-    if (!name || name.length > 100) problems.push('Every zone needs a name of 1–100 characters.');
+    if (!name || Array.from(name).length > 100) problems.push('Every zone needs a name of 1–100 characters.');
     else if (names.has(name.toLowerCase())) problems.push(`Zone name "${name}" is used more than once.`);
     names.add(name.toLowerCase());
   }
   const codes = new Set<string>();
   for (const t of draft.tables) {
     const code = t.code.trim() || '(blank)';
-    if (!t.code.trim() || t.code.trim().length > 20) problems.push('Every table needs a code of 1–20 characters.');
+    if (!t.code.trim() || Array.from(t.code.trim()).length > 20) problems.push('Every table needs a code of 1–20 characters.');
     else if (codes.has(code.toLowerCase())) problems.push(`Table code ${code} is used more than once (retired tables keep their codes).`);
     codes.add(code.toLowerCase());
     if (!Number.isInteger(t.capacity) || t.capacity < 1 || t.capacity > 8) problems.push(`${code}: capacity must be a whole number from 1 to 8.`);
     if (!(t.positionX >= 0 && t.positionX <= 100 && t.positionY >= 0 && t.positionY <= 100)) problems.push(`${code}: positions must be from 0 to 100.`);
     if (!zones.has(t.zoneRef)) problems.push(`${code}: choose a zone.`);
-    else if (t.inService && !zones.get(t.zoneRef)!.isActive) problems.push(`${code}: tables in an inactive zone must be out of service.`);
+
     const was = current.get(t.ref);
-    if (was?.busy && (was.capacity !== t.capacity || was.code !== t.code.trim() || was.zoneId !== t.zoneRef || was.inService !== t.inService)) {
+    if (was?.busy && (was.capacity !== t.capacity || was.code !== t.code.trim() || was.zoneId !== t.zoneRef || was.inService !== t.inService || !!was.archived !== !!t.archived || !!zones.get(t.zoneRef)?.archived)) {
       problems.push(`${was.code} is busy (${was.status.toLowerCase().replace('_', ' ')}); only its position can change now.`);
     }
     if (was?.zoneLocked && was.zoneId !== t.zoneRef) problems.push(`${was.code} has seating or connection history and cannot change zone.`);
@@ -145,7 +156,7 @@ export function draftProblems(draft: Draft, cfg: FloorConfiguration): string[] {
     if (seen.has(key)) problems.push(`Connection ${label} is listed twice.`);
     seen.add(key);
     if (!a || !b || a.zoneRef !== c.zoneRef || b.zoneRef !== c.zoneRef) problems.push(`Connection ${label} must join two tables in the same zone.`);
-    else if (c.isActive && (!zones.get(c.zoneRef)?.isActive || !a.inService || !b.inService)) {
+    else if (c.isActive && !old.get(key)?.isActive && (!zones.get(c.zoneRef)?.isActive || zones.get(c.zoneRef)?.archived || !a.inService || a.archived || !b.inService || b.archived)) {
       problems.push(`Approved connection ${label} needs two in-service tables in an active zone. Retire it first.`);
     }
     const before = old.get(key);
@@ -155,7 +166,7 @@ export function draftProblems(draft: Draft, cfg: FloorConfiguration): string[] {
   }
   for (const z of draft.zones) {
     const was = cfg.zones.find(v => v.id === z.ref);
-    if (was?.isActive && !z.isActive && cfg.tables.some(t => t.zoneId === z.ref && t.busy)) problems.push(`Zone ${was.name} has a busy table and cannot be deactivated yet.`);
+    if (was && ((!was.archived && z.archived) || (was.isActive && !z.isActive)) && cfg.tables.some(t => t.zoneId === z.ref && t.busy)) problems.push(`Zone ${was.name} has a busy table and cannot be deactivated yet.`);
   }
   if (draft.zones.length > 20 || draft.tables.length > 200 || draft.connections.length > 1000) problems.push('At most 20 zones, 200 tables and 1000 connections.');
   return [...new Set(problems)];
@@ -175,13 +186,13 @@ export function describeChanges(base: FloorConfiguration, latest: FloorConfigura
   for (const z of latest.zones) {
     const was = zones.get(z.id);
     if (!was) out.push(`Zone ${z.name} was added.`);
-    else if (was.name !== z.name || was.isActive !== z.isActive) out.push(`Zone ${was.name} changed${was.name !== z.name ? ` to ${z.name}` : ''}${was.isActive !== z.isActive ? (z.isActive ? ' (activated)' : ' (deactivated)') : ''}.`);
+    else if (was.name !== z.name || was.isActive !== z.isActive || !!was.archived !== !!z.archived) out.push(`Zone ${was.name} changed${was.name !== z.name ? ` to ${z.name}` : ''}${was.isActive !== z.isActive ? (z.isActive ? ' (activated)' : ' (deactivated)') : ''}.`);
   }
   const tables = new Map(base.tables.map(t => [t.id, t]));
   for (const t of latest.tables) {
     const was = tables.get(t.id);
     if (!was) { out.push(`Table ${t.code} was added.`); continue; }
-    const fields = (['code', 'zoneId', 'capacity', 'inService', 'positionX', 'positionY', 'status'] as const).filter(k => was[k] !== t[k]);
+    const fields = (['code', 'zoneId', 'capacity', 'inService', 'archived', 'positionX', 'positionY', 'status'] as const).filter(k => was[k] !== t[k]);
     if (fields.length) out.push(`Table ${was.code}: ${fields.map(f => f === 'zoneId' ? 'zone' : f === 'status' ? `status ${was.status} → ${t.status}` : f).join(', ')} changed.`);
   }
   const edges = new Map(base.connections.map(c => [pair(c.tableLowId, c.tableHighId), c]));
@@ -214,10 +225,10 @@ export function rebaseDraft(draft: Draft, base: FloorConfiguration, latest: Floo
   };
   const byRef = <T extends { ref: string }>(rows: T[]) => new Map(rows.map(r => [r.ref, r]));
   const bz = byRef(baseDraft.zones), lz = byRef(latestDraft.zones);
-  const zones = draft.zones.map(z => merge(`Zone ${z.name}`, z, bz.get(z.ref), lz.get(z.ref), ['name', 'isActive']));
+  const zones = draft.zones.map(z => merge(`Zone ${z.name}`, z, bz.get(z.ref), lz.get(z.ref), ['name', 'isActive', 'archived']));
   for (const z of latestDraft.zones) if (!zones.some(v => v.ref === z.ref)) zones.push(z);
   const bt = byRef(baseDraft.tables), lt = byRef(latestDraft.tables);
-  const tables = draft.tables.map(t => merge(`Table ${t.code}`, t, bt.get(t.ref), lt.get(t.ref), ['zoneRef', 'code', 'capacity', 'inService', 'positionX', 'positionY']));
+  const tables = draft.tables.map(t => merge(`Table ${t.code}`, t, bt.get(t.ref), lt.get(t.ref), ['zoneRef', 'code', 'capacity', 'inService', 'archived', 'positionX', 'positionY']));
   for (const t of latestDraft.tables) if (!tables.some(v => v.ref === t.ref)) tables.push(t);
   const ck = (c: DraftConnection) => pair(c.aRef, c.bRef);
   const bc = new Map(baseDraft.connections.map(c => [ck(c), c])), lc = new Map(latestDraft.connections.map(c => [ck(c), c]));

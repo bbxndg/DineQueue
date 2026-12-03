@@ -18,6 +18,7 @@ function HistoryResults({ page }: { page: OperationHistoryPage }) {
     {page.items.length === 0 ? <p role="status" className="mt-6">No history records for this period.</p> : <ol className="mt-6 grid gap-4">
       {page.items.map(row => <li key={row.eventKey} className="rounded-xl border border-wine/25 bg-white p-5">
         <h2 className="font-semibold">{row.ticketCode} · {row.action.replaceAll('_', ' ')}</h2>
+        {row.reasonCode && <p className="mt-1 text-sm">Reason: {{ CUSTOMER_LEFT: 'Customer left the restaurant', CUSTOMER_REQUEST: 'Customer asked to cancel', QUEUE_CLEANUP: 'Abandoned or old queue entry' }[row.reasonCode] ?? row.reasonCode}</p>}
         <p className="mt-2">{row.partySize} people{row.tableCodes.length > 0 && ` · Tables ${row.tableCodes.join(' + ')}`}</p>
         <p className="mt-2 text-sm">{new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium', timeZone: page.timezone }).format(new Date(row.occurredAt))} ({page.timezone})</p>
         {row.origin === 'LEGACY_TICKET' && <p className="mt-2 text-sm">Legacy ticket. Time shown is when it joined.</p>}

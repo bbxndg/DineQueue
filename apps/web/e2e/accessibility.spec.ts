@@ -15,7 +15,7 @@ async function staticAudit(page: Page): Promise<Issue[]> {
   return page.evaluate(() => {
     const issues: string[] = [];
     if (document.documentElement.scrollWidth > innerWidth + 1) issues.push(`horizontal overflow ${document.documentElement.scrollWidth}>${innerWidth}`);
-    const controls = Array.from(document.querySelectorAll<HTMLElement>('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[tabindex]:not([tabindex="-1"])'));
+    const controls = Array.from(document.querySelectorAll<HTMLElement>('summary,a[href],button,input:not([type=hidden]),select,textarea,[role=button],[tabindex]:not([tabindex="-1"])'));
     for (const el of controls) {
       const style = getComputedStyle(el);
       if (style.display === 'none' || style.visibility === 'hidden' || el.closest('[hidden],[aria-hidden="true"]')) continue;
@@ -32,8 +32,8 @@ async function staticAudit(page: Page): Promise<Issue[]> {
 
 /** Keyboard: Tab through the page; every enabled visible control is reached and shows focus. */
 async function keyboardAudit(page: Page): Promise<{ issues: Issue[]; stops: number }> {
-  const expected = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'))
-    .filter(el => { const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 && !el.closest('[inert],[aria-hidden="true"]'); }).length);
+  const expected = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('summary,a[href],button:not([disabled]),input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'))
+    .filter(el => { const closed = el.closest('details:not([open])'); if (closed && !closed.querySelector('summary')?.contains(el)) return false; const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 && !el.closest('[inert],[aria-hidden="true"]'); }).length);
   await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollTo(0, 0); });
   const seen = new Set<string>();
   const issues: Issue[] = [];

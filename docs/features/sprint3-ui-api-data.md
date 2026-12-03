@@ -86,9 +86,11 @@ Implementation and actual checks are recorded in [Feat 4 results](../testing/spr
 
 ## 4. Public display
 
+1 December 2026 user-authorized extension: show all CALLED codes, latest called_at first (ID tie-break), and all WAITING codes in joined_at/ID order from the same SQL snapshot. Highlight the latest call and retain other calls; seated/completed, cancelled and no-show tickets are excluded. Waiting order is not a promise of next call: readiness and available tables still control selection. Only code/status and serviceDate are public; no names, IDs, party sizes, readiness or clock timestamps. Existing display settings, default-off and polling/error behavior remain.
+
 | Method/path | Inputs | Success / access |
 |---|---|---|
-| GET `/public/displays/{slug}/now-serving` | slug `[a-z0-9][a-z0-9-]{2,63}` | 200 `{tickets:[{ticketCode,status:"CALLED"}]}`; no auth required; disabled/missing404 |
+| GET `/public/displays/{slug}/now-serving` | slug `[a-z0-9][a-z0-9-]{2,63}` | 200 `{tickets:[{ticketCode,status:"CALLED",serviceDate}],waiting:[{ticketCode,status:"WAITING",serviceDate}]}`; no auth required; disabled/missing404 |
 | PUT `/host/queues/{queueId}/display-settings` | expectedVersion, enabled, slug | Configuration grant + queue grant; 200 `{enabled,slug,version}` |
 
 Page `/public/now-serving/{slug}`. Distinct globally unique slugs and enable flag/version live in a new queue-display configuration table, disabled by default. Claiming a slug is not an authorization mechanism. Enable settings require CSRF/Origin, current version and scoped permission. Duplicate slug/stale version returns409. Public reads use a dedicated field allowlist, no cookies/CSRF token/private DTO fields. No store/cache of current-call data in the browser or shared HTTP caches. Rate and timeout controls still apply. No matching display is publicly discoverable from a private queue ID.
@@ -111,6 +113,8 @@ Implementation notes (Feat 6, local, uncommitted at the time; see [public displa
 | POST `/host/queues/{queueId}/enable-seating` | expectedLayoutVersion, idempotencyKey | 200 `{queueId,operationsMode:"SEATING",layoutVersion}`; configuration + queue grants |
 
 Configuration response includes zones `{id,name,isActive}`, tables `{id,zoneId,code,capacity,status,positionX,positionY,version}` and canonical connections `{zoneId,tableLowId,tableHighId,isActive}`. The PUT replaces the submitted configuration snapshot atomically but does not delete omitted resources: reject omissions with 400 and require explicit retirement. New rows omit ID and use a request-local key; connection endpoints/zone references may use those keys. Existing rows use immutable UUIDs. Reject ambiguous/missing refs and duplicate logical rows. The server generates UUIDs; response resolves keys into canonical IDs. Do not permit client-defined operational status: editable table field is `inService:boolean`, mapped by service to AVAILABLE/OUT_OF_SERVICE only when idle. Never accept HELD/OCCUPIED/DIRTY/CLEANING or version values as authoritative state.
+
+Label length is measured in Unicode code points after trimming, matching the backend; browser UTF-16 length and native `maxLength` must not truncate otherwise valid labels. Long labels and display addresses remain readable without horizontal page overflow at 360px. New tables receive a suggested position with space from existing tables in the selected zone; this never creates an approved connection. Dense or manually overlapping layouts remain valid: Map view explains overlaps and offers List view for individual selection. Connection lines follow the same clamped card centers on resize; saved coordinates are not rewritten for display.
 
 Limits: JSON 128 KiB, at most 20 zones / 200 tables / 1000 edges per restaurant in this UI version. Reject unknown/duplicate fields, nonintegral version/capacity, blank or overlong names/codes (zone 100, table 20), duplicate trimmed names/codes, capacity outside 1–8, nonfinite or out-of-range 0–100 coordinates, self/duplicate/cross-zone/cross-restaurant edges and inactive endpoint approvals. Canonicalize UUIDs and low/high edge order; adjacency is always explicitly confirmed by Host, not inferred from positions. New tables start AVAILABLE only in active zones; inactive-zone tables start OUT_OF_SERVICE. Layout can contain disconnected tables; only an attempted combined set must be connected, so do not reject every isolated table in setup.
 
@@ -147,3 +151,53 @@ Evidence: [Feat 5 results](../testing/sprint3-floor-setup-results.md).
 ## 6. Verification and deployment boundary
 
 Use existing Go unit/integration/race, web unit/lint/type/build and production-built browser regression paths. Isolated disposable `_test` database and synthetic credentials only; no destructive integration test against public Cloud SQL. Record exact commands, date, tested SHA, counts, exit code and CI URL after execution. A proposed test name is not a result. Load testing stays local with documented workload/hardware; public smoke checks only authorized synthetic workflows and persistence. Layout/grant migrations and public display default-off behavior require reviewed deploy/forward-fix procedures before enabling them on Cloud Run.
+
+
+### User-directed combination policy, 1 December 2026
+
+As recorded in the decision register, three collinear tables cannot be selected or recommended together; approved adjacent pairs and non-collinear connected triples (including L groups) remain eligible. The API uses authoritative stored positions for this additional suitability check, including transactional Call & Hold revalidation. Existing approved-edge, availability, zone and capacity requirements remain in force. The localhost M grid was explicitly configured with immediate horizontal/vertical neighbors; no edge spans its center aisle. Map cards have an inset from the border, and localized hold deadlines are deferred until after hydration so server/browser timezone differences do not cause a text mismatch.
+
+
+### Visual position editing — user request, 1 December 2026
+
+`/host/floor/setup` now exposes zone-scoped draft dragging through Pointer Events (mouse/touch), pointer capture/cancel, arrow keys and optional 5% snapping. Shift moves by 10 coordinate units; without snapping arrows move by one. All coordinates remain bounded to 0–100. Escape restores the draft position at drag start. Moving a busy table edits only its position; existing server permission, busy-field and stale-layout checks still apply to Save. No drag action writes directly to the API or creates/removes approved edges. Advanced position inputs remain available in collapsible table details. Existing unsaved-navigation warnings, explicit Save/Discard, connection picker and separate seating activation are reused.
+
+### Floor setup quick seat editing — 3 December 2026
+
+User-requested convenience: Add table here selects the new draft table immediately and exposes its capacity selector (1–8 seats) above the map. Selecting any existing table exposes the same control, disabled for busy tables or while saving/stale. Edits share the existing draft and validation with the detailed form; Save changes remains the only persistence action. New tables retain the initial two-seat default. No API, grant or transaction changes.
+
+Local verification: lint and typecheck passed. Playwright on localhost verified auto-selection, changing 2 to 8 seats in the draft/map, Edit table details focus, 1280px/360px overflow checks and reload discarding unsaved edits. The test used a temporary Host session, removed afterward; no layout was saved. The repository browser save/persistence assertion was extended for 6 seats but was not run in this task. Screenshots: `/tmp/dq-quick-seats-{1280,360}.png`.
+
+### Archive and temporary suspension — 3 December 2026
+
+User-authorized revision: configuration zones/tables accept an optional boolean `archived` (default false), returned explicitly by GET. Archive is a reversible, versioned layout edit using the existing scoped PUT/CSRF/Origin/locking/audit path. No DELETE or identity reuse. Archived zones hide their child tables from the working floor; archived tables are excluded individually. Show archived reveals them in setup and Restore returns them after Save. Unsaved new rows still use Remove.
+
+Temporary zone Active / table In service settings keep configured connections and service preferences across Save/reload. Migration 0013 adds archive flags and a nullable configured_in_service preference: legacy/tools rows fall back to operational status until configured. Operational status remains authoritative for allocation; paused/archived inventory becomes OUT_OF_SERVICE, while restoration resumes only items whose saved service preference was enabled. Independently archived/paused children remain so. Paused graph edges are retained as approved configuration, but unavailable members never qualify for matching. New/re-approved edges still require usable endpoints in an active zone.
+
+Archive, pause or restore never changes HELD/OCCUPIED/DIRTY/CLEANING states. Busy tables/claims prevent archiving or disabling the containing zone; the server checks under the floor lock and rejects atomically. Existing history/labels, full-snapshot checks and stale-layout handling remain. Limits still count archived identities.
+
+UI: explicit confirmation for Archive, draft edits only until Save; Show archived defaults off. Selected-table capacity editing remains available beside the map. Older deactivation text above describes the earlier retirement semantics and is superseded by this revision. Migration is additive and must run explicitly before deploying the updated API.
+
+### Public display daily-number identity — 3 December 2026
+
+Bug-fix contract: each called/waiting public entry now includes `serviceDate` as the stored restaurant-local `YYYY-MM-DD` date, in addition to ticketCode/status. Ticket numbers remain daily numbers; entry identity for display validation and rendering is `(serviceDate,ticketCode)`. Show the date beside each code, including the current call, so an unfinished previous-date ticket is not discarded or confused with a newer one. Reject duplicate identities on the same service date and malformed/missing dates. Preserve current ordering and terminal-state exclusion. No private UUID, customer identity, clock timestamp or new authorization is exposed; the explicitly public date is the only new field. No database migration, rollover cleanup or queue-selection change is needed.
+
+### Host cancellation of WAITING tickets — 3 December 2026
+
+User-authorized extension: POST `/host/queues/{queueId}/entries/{entryId}/cancel` with exactly `{reasonCode}` (`CUSTOMER_LEFT`, `CUSTOMER_REQUEST`, `QUEUE_CLEANUP`). Require HOST, queue grant, Origin/CSRF, strict bounded JSON and scoped entry. Applies to Ready/Not ready, MANUAL/SEATING and open/closed queues. Session inactivity never cancels a ticket.
+
+Use queue → entry locks and recheck grants; only WAITING without an active seating lifecycle becomes CANCELLED. Persist cancelled_at/by/reason and one HOST_CANCEL audit event atomically. No table changes or deletion. Called/seated/terminal/repeated attempts return409; missing/foreign entry in an authorized queue returns404. Races with calling/holding/customer cancellation have one valid outcome; audit errors roll back. Customer/public views retain existing terminal behavior and expose no actor/reason. Host operations history may show the enumerated reason; actor remains internal audit data.
+
+UI: per-WAITING Cancel ticket action, ticket-specific confirmation, required reason, Confirm cancellation / Keep ticket; suspend/refetch live reads around writes. No bulk delete or automatic idle cleanup. Complete/No-show are unchanged. Explicit additive migration0014 precedes the API update and preserves existing customer-cancellation history.
+
+### Public display date visibility follow-up — 3 December 2026
+
+The user requested hiding Service date on the public board. Dates remain in the API and `(serviceDate,ticketCode)` identity for correct daily-number handling, but are no longer rendered beside ticket codes. This supersedes the visible-date requirement above.
+
+### Reviewed UI failure recovery and announcements — 3 December 2026
+
+Host cancellation returns an explicit UI outcome. A confirmed rejection retains the reason and displays the error inside the confirmation dialog; success closes it. A network timeout has an unknown outcome: disable another confirmation in that dialog, refresh the board and ask the Host to close/review before a new attempt. Never automatically resubmit.
+
+Floor configuration GET/PUT requests have a ten-second client deadline. A lost/invalid successful response preserves the draft and blocks further saving and activation until the saved configuration is checked. An explicit check loads a comparison without overwriting the draft; loading the saved version is an explicit user choice. Do not automatically reapply new-resource drafts after an unknown save because the original request may already have created them.
+
+Public display announcements use a separate, concise polite live region for called-ticket or availability changes. Waiting-only changes and unchanged polls do not mutate that announcement. The visual waiting board remains readable outside the atomic live region.

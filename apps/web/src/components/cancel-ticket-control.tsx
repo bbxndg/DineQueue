@@ -56,13 +56,13 @@ export function CancelTicketControl({ entryId, ticketCode, csrfToken }: {
 
   return <div className="mt-5 grid gap-3" aria-busy={busy}>
     {!confirming ? <button disabled={busy} onClick={() => { setError(''); setConfirming(true); }}
-      className="justify-self-start font-semibold text-wine underline disabled:opacity-60">Cancel ticket</button>
+      className="action-button-secondary justify-self-start">Cancel ticket</button>
       : <div role="group" aria-label="Confirm ticket cancellation" className="grid gap-3 rounded-lg border border-wine/30 p-4">
         <p>Cancel ticket <strong>{ticketCode}</strong>? You will leave the queue and this number cannot be restored. You can join again later with a new number.</p>
         <div className="flex flex-wrap gap-4">
           <button disabled={busy} onClick={cancel}
             className="rounded-lg bg-wine px-5 py-3 font-semibold text-white disabled:opacity-60">{busy ? 'Cancelling…' : 'Confirm cancel'}</button>
-          <button disabled={busy} onClick={() => setConfirming(false)} className="font-semibold text-wine underline disabled:opacity-60">Keep my ticket</button>
+          <button disabled={busy} onClick={() => setConfirming(false)} className="action-button-secondary">Keep my ticket</button>
         </div>
       </div>}
     {error && <p role="alert" className="text-wine">{error}</p>}

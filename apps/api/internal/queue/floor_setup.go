@@ -55,11 +55,13 @@ var (
 
 // Response DTOs.
 type ConfigZone struct {
+	Archived bool   `json:"archived"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	IsActive bool   `json:"isActive"`
 }
 type ConfigTable struct {
+	Archived   bool    `json:"archived"`
 	ID         string  `json:"id"`
 	ZoneID     string  `json:"zoneId"`
 	Code       string  `json:"code"`
@@ -114,10 +116,12 @@ type ConfigurableRestaurant struct {
 // request-local key for a new row of the same resource type.
 type configRef struct{ id, key string }
 type zoneWrite struct {
+	archived      bool
 	id, key, name string
 	active        bool
 }
 type tableWrite struct {
+	archived  bool
 	id, key   string
 	zone      configRef
 	code      string
@@ -288,6 +292,15 @@ func ParseFloorConfigurationUpdate(body []byte) (FloorConfigurationUpdate, error
 		if !ok {
 			return out, invalidConfiguration("Each zone must be an object.")
 		}
+		archived := false
+		if raw, exists := m["archived"]; exists {
+			var valid bool
+			archived, valid = jsonBool(raw)
+			if !valid {
+				return out, invalidConfiguration("archived must be true or false.")
+			}
+			delete(m, "archived")
+		}
 		id, key, ok := identity(m, "name", "isActive")
 		if !ok {
 			return out, invalidConfiguration("A zone is {id,name,isActive} or, when new, {key,name,isActive} with a lowercase key.")
@@ -304,12 +317,21 @@ func ParseFloorConfigurationUpdate(body []byte) (FloorConfigurationUpdate, error
 			}
 			keys[key] = true
 		}
-		out.zones = append(out.zones, zoneWrite{id: id, key: key, name: name, active: active})
+		out.zones = append(out.zones, zoneWrite{archived: archived, id: id, key: key, name: name, active: active})
 	}
 	for _, raw := range tables {
 		m, ok := jsonFields(raw)
 		if !ok {
 			return out, invalidConfiguration("Each table must be an object.")
+		}
+		archived := false
+		if raw, exists := m["archived"]; exists {
+			var valid bool
+			archived, valid = jsonBool(raw)
+			if !valid {
+				return out, invalidConfiguration("archived must be true or false.")
+			}
+			delete(m, "archived")
 		}
 		id, key, ok := identity(m, "zoneRef", "code", "capacity", "inService", "positionX", "positionY")
 		if !ok {
@@ -340,7 +362,7 @@ func ParseFloorConfigurationUpdate(body []byte) (FloorConfigurationUpdate, error
 			}
 			keys[key] = true
 		}
-		out.tables = append(out.tables, tableWrite{id: id, key: key, zone: zone, code: code, capacity: int(capacity), inService: inService, x: x, y: y})
+		out.tables = append(out.tables, tableWrite{archived: archived, id: id, key: key, zone: zone, code: code, capacity: int(capacity), inService: inService, x: x, y: y})
 	}
 	for _, raw := range connections {
 		m, ok := jsonFields(raw)
@@ -367,10 +389,12 @@ type configurationState struct {
 }
 
 type plannedZone struct {
+	archived      bool
 	id, key, name string
 	active        bool
 }
 type plannedTable struct {
+	archived, inService   bool
 	id, key, zoneID, code string
 	capacity              int
 	x, y                  float64
@@ -426,7 +450,7 @@ func planConfiguration(state configurationState, update FloorConfigurationUpdate
 	seenZones := map[string]bool{}
 	zoneNames := map[string]bool{}
 	for _, z := range update.zones {
-		final := plannedZone{id: z.id, key: z.key, name: z.name, active: z.active}
+		final := plannedZone{archived: z.archived, id: z.id, key: z.key, name: z.name, active: z.active}
 		if z.id != "" {
 			if _, ok := currentZones[z.id]; !ok {
 				return plan, invalidConfiguration("A submitted zone does not belong to this restaurant.")
@@ -461,8 +485,8 @@ func planConfiguration(state configurationState, update FloorConfigurationUpdate
 	// 2. Tables.
 	type finalTable struct {
 		plannedTable
-		inService, existing bool
-		current             ConfigTable
+		existing bool
+		current  ConfigTable
 	}
 	finalTables := map[string]finalTable{}
 	tableByKey := map[string]string{}
@@ -474,7 +498,7 @@ func planConfiguration(state configurationState, update FloorConfigurationUpdate
 		if !ok {
 			return plan, invalidConfiguration("A table refers to a zone that is not in this request.")
 		}
-		final := finalTable{plannedTable: plannedTable{id: t.id, key: t.key, zoneID: zoneID, code: t.code, capacity: t.capacity, x: t.x, y: t.y}, inService: t.inService}
+		final := finalTable{plannedTable: plannedTable{archived: t.archived, inService: t.inService, id: t.id, key: t.key, zoneID: zoneID, code: t.code, capacity: t.capacity, x: t.x, y: t.y}}
 		if t.id != "" {
 			current, ok := currentTables[t.id]
 			if !ok {
@@ -552,7 +576,7 @@ func planConfiguration(state configurationState, update FloorConfigurationUpdate
 			continue
 		}
 		c := t.current
-		core := t.zoneID != c.ZoneID || t.code != c.Code || t.capacity != c.Capacity || t.inService != c.InService
+		core := t.zoneID != c.ZoneID || t.code != c.Code || t.capacity != c.Capacity || t.inService != c.InService || t.archived != c.Archived || !(finalZones[t.zoneID].active && !finalZones[t.zoneID].archived)
 		if c.Busy && core {
 			return plan, errTableBusy(c.Code)
 		}
@@ -572,7 +596,7 @@ func planConfiguration(state configurationState, update FloorConfigurationUpdate
 		}
 	}
 	for _, z := range update.zones {
-		if z.id == "" || z.active || !currentZones[z.id].IsActive {
+		if z.id == "" || (z.active && !z.archived) || (!currentZones[z.id].IsActive || currentZones[z.id].Archived) {
 			continue
 		}
 		for _, t := range state.tables {
@@ -583,18 +607,12 @@ func planConfiguration(state configurationState, update FloorConfigurationUpdate
 	}
 
 	// 5. Final graph consistency.
-	for _, id := range order {
-		t := finalTables[id]
-		if t.inService && !finalZones[t.zoneID].active {
-			return plan, invalidConfiguration("Tables in an inactive zone must be out of service (table " + t.code + ").")
-		}
-	}
 	for _, pair := range edgeOrder {
 		e := finalEdges[pair]
 		if finalTables[e.low].zoneID != e.zoneID || finalTables[e.high].zoneID != e.zoneID {
 			return plan, invalidConfiguration("Both connected tables must be in the connection's zone (" + finalTables[e.low].code + " + " + finalTables[e.high].code + ").")
 		}
-		if e.active && (!finalZones[e.zoneID].active || !finalTables[e.low].inService || !finalTables[e.high].inService) {
+		if e.active && (!e.existing || !currentEdges[pair].IsActive) && (!finalZones[e.zoneID].active || finalZones[e.zoneID].archived || !finalTables[e.low].inService || finalTables[e.low].archived || !finalTables[e.high].inService || finalTables[e.high].archived) {
 			return plan, invalidConfiguration("An approved connection needs two in-service tables in an active zone (" + finalTables[e.low].code + " + " + finalTables[e.high].code + ").")
 		}
 	}
@@ -607,7 +625,7 @@ func planConfiguration(state configurationState, update FloorConfigurationUpdate
 			plan.created.Zones = append(plan.created.Zones, CreatedKey{Key: z.key, ID: id})
 			continue
 		}
-		if current := currentZones[z.id]; current.Name != z.name || current.IsActive != z.active {
+		if current := currentZones[z.id]; current.Name != z.name || current.IsActive != z.active || current.Archived != z.archived {
 			plan.zoneUpdates = append(plan.zoneUpdates, finalZones[z.id])
 		}
 	}
@@ -621,16 +639,17 @@ func planConfiguration(state configurationState, update FloorConfigurationUpdate
 	for _, id := range order {
 		t := finalTables[id]
 		if !t.existing {
-			t.status = status(t.inService)
+			t.status = status(t.inService && !t.archived && finalZones[t.zoneID].active && !finalZones[t.zoneID].archived)
 			plan.newTables = append(plan.newTables, t.plannedTable)
 			plan.created.Tables = append(plan.created.Tables, CreatedKey{Key: t.key, ID: id})
 			continue
 		}
 		c := t.current
-		if t.inService != c.InService {
-			t.status = status(t.inService)
+		effective := t.inService && !t.archived && finalZones[t.zoneID].active && !finalZones[t.zoneID].archived
+		if !c.Busy && effective != (c.Status != "OUT_OF_SERVICE") {
+			t.status = status(t.inService && !t.archived && finalZones[t.zoneID].active && !finalZones[t.zoneID].archived)
 		}
-		if t.status != nil || t.zoneID != c.ZoneID || t.code != c.Code || t.capacity != c.Capacity || t.x != c.PositionX || t.y != c.PositionY {
+		if t.archived != c.Archived || t.inService != c.InService || t.status != nil || t.zoneID != c.ZoneID || t.code != c.Code || t.capacity != c.Capacity || t.x != c.PositionX || t.y != c.PositionY {
 			plan.tableUpdates = append(plan.tableUpdates, t.plannedTable)
 		}
 	}

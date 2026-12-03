@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { HostNavigationLink as Link } from '@/components/host-navigation-link';
 import { redirect } from 'next/navigation';
 import { requireSession, backendGet } from '@/lib/auth';
 import { assignedQueues } from '@/lib/host';
@@ -29,11 +29,11 @@ export default async function DisplaySettingsPage({ searchParams }: { searchPara
   return <main className="mx-auto min-h-screen max-w-5xl px-4 py-8 sm:px-6">
     <header className="flex items-center justify-between gap-4 border-b border-wine/20 pb-6"><p className="text-xl font-semibold text-wine">DineQueue · Host</p><SignOut csrfToken={session.csrfToken} /></header>
     <h1 className="mt-8 text-3xl font-semibold">Public display</h1>
-    <nav aria-label="Host navigation" className="mt-4 flex flex-wrap gap-4">
-      <Link href={queue ? `/host/queue?queue=${encodeURIComponent(queue.id)}` : '/host/queue'} prefetch={false} className="min-h-11 py-2 text-wine underline">Queue board</Link>
-      <Link href={queue ? `/host/floor?queueId=${encodeURIComponent(queue.id)}` : '/host/floor'} prefetch={false} className="min-h-11 py-2 text-wine underline">Restaurant floor</Link>
+    <nav aria-label="Host navigation" className="host-nav-group mt-4 flex flex-wrap gap-4">
+      <Link href={queue ? `/host/queue?queue=${encodeURIComponent(queue.id)}` : '/host/queue'} prefetch={false} className="action-button">Queue board</Link>
+      <Link href={queue ? `/host/floor?queueId=${encodeURIComponent(queue.id)}` : '/host/floor'} prefetch={false} className="action-button">Restaurant floor</Link>
       {queues.length > 1 && queues.map(q => <Link key={q.id} href={`/host/display?queueId=${encodeURIComponent(q.id)}`} prefetch={false}
-        aria-current={q.id === queue?.id ? 'page' : undefined} className="min-h-11 py-2 text-wine underline">{q.name}</Link>)}
+        aria-current={q.id === queue?.id ? 'page' : undefined} className="action-button">{q.name}</Link>)}
     </nav>
     {queue && <p className="mt-4 text-lg">{queue.restaurantName} · {queue.name}</p>}
     {message ? <p role="alert" className="mt-6">{message}</p>

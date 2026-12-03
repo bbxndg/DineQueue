@@ -72,7 +72,7 @@ test('P01/P02 Host settings: default off, enable with confirmation of state, per
     // Public page: anonymous, exact DTO, no private values in API or rendered source.
     const api = await publicPage.request.get(`/api/v1/public/displays/${slug}/now-serving`);
     expect(api.status()).toBe(200);
-    expect(await api.json()).toEqual({ tickets: [] });
+    expect(await api.json()).toEqual({ tickets: [], waiting: [] });
     expect(api.headers()['cache-control']).toContain('no-store');
     expect(api.headers()['set-cookie']).toBeUndefined();
     const source = await (await publicPage.request.get(`/public/now-serving/${slug}`)).text();
@@ -102,15 +102,30 @@ test('P03 lifecycle propagation, visible-only single-flight polling, failure cle
     const cookieHeaders: (string | undefined)[] = [];
     page.on('request', r => { if (r.url().includes('/api/v1/public/')) cookieHeaders.push(r.headers()['cookie']); });
     await page.goto(`/public/now-serving/${slug}`);
-    await expect(page.getByTestId('now-serving')).toHaveText('No ticket is being called right now.', AUTO);
+    await expect(page.getByTestId('now-serving')).toContainText('No ticket is being called right now.', AUTO);
 
+    const announcement = page.getByTestId('call-announcement');
+    await expect(announcement).toHaveText('No ticket is being called right now.');
+    await announcement.evaluate(el => {
+      el.setAttribute('data-changes', '0');
+      new MutationObserver(() => el.setAttribute('data-changes', String(Number(el.getAttribute('data-changes')) + 1)))
+        .observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    await expect(page.getByTestId('now-serving')).not.toHaveAttribute('aria-live', 'polite');
     // Call appears without reload; completion clears it.
     const first = await join(f.customer, f.queue);
+    await expect(page.getByTestId('waiting-code')).toHaveText([first.ticketCode], AUTO);
+    await expect(announcement).toHaveAttribute('data-changes', '0');
     await setReady(f.customer, first.id, true);
     await hostPost(f.host, f.queue, '/call-next');
     await expect(page.getByTestId('called-code')).toHaveText([first.ticketCode], AUTO);
+    await expect(announcement).toHaveText(`Now calling ${first.ticketCode}. Please come to the host.`);
+    const announced = await announcement.getAttribute('data-changes');
+    await page.waitForTimeout(6000);
+    await expect(announcement).toHaveAttribute('data-changes', announced!);
+    await expect(page.getByTestId('waiting-code')).toHaveCount(0);
     await hostPost(f.host, f.queue, `/entries/${first.id}/complete`);
-    await expect(page.getByTestId('now-serving')).toHaveText('No ticket is being called right now.', AUTO);
+    await expect(page.getByTestId('now-serving')).toContainText('No ticket is being called right now.', AUTO);
 
     // A no-show also clears it.
     const second = await join(f.customer, f.queue);
@@ -118,7 +133,7 @@ test('P03 lifecycle propagation, visible-only single-flight polling, failure cle
     await hostPost(f.host, f.queue, '/call-next');
     await expect(page.getByTestId('called-code')).toHaveText([second.ticketCode], AUTO);
     sql(`UPDATE queue_entries SET status='NO_SHOW',no_show_at=called_at,no_show_by=called_by,no_show_reason='CUSTOMER_ABSENT',version=version+1 WHERE id='${second.id}';`);
-    await expect(page.getByTestId('now-serving')).toHaveText('No ticket is being called right now.', AUTO);
+    await expect(page.getByTestId('now-serving')).toContainText('No ticket is being called right now.', AUTO);
     expect(await calledCodes(page)).toEqual([]);
 
     // Hidden: no reads. Visible again: immediate read.
@@ -171,5 +186,36 @@ test('P01 settings persist across an API restart on the same database', async ({
     const after = await f.host.page.request.get(`/api/v1/host/queues/${f.queue}/display-settings`);
     expect(await after.json()).toEqual({ enabled: true, slug, version: 1 });
     expect((await f.host.page.request.get(`/api/v1/public/displays/${slug}/now-serving`)).status()).toBe(200);
+  });
+});
+
+test('public display: reused daily numbers remain visible without displaying service dates', async ({ browser }) => {
+  await withQueue(browser, async (f, cleanup) => {
+    grantAndCleanup(f, cleanup);
+    const slug = slugFor(f.queue);
+    await enableDisplay(f, slug);
+    const first = await join(f.customer, f.queue);
+    await setReady(f.customer, first.id, true);
+    await hostPost(f.host, f.queue, '/call-next');
+    const other = await addUser(browser, 'CUSTOMER', cleanup);
+    const second = await join(other, f.queue);
+    sql(`UPDATE queue_entries SET service_date='2026-12-02' WHERE id='${first.id}';
+      UPDATE queue_entries SET service_date='2026-12-03',sequence_number=1 WHERE id='${second.id}';`);
+    const anonymous = await browser.newContext();
+    cleanup.push(async () => { await anonymous.close(); });
+    const page = await anonymous.newPage();
+    await page.goto(`/public/now-serving/${slug}`);
+    await expect(page.getByTestId('called-code')).toHaveText(first.ticketCode);
+    await expect(page.getByTestId('waiting-code')).toHaveText(first.ticketCode);
+    await expect(page.getByText('Service date:', { exact: false })).toHaveCount(0);
+    await expect(page.getByText('Display unavailable. Trying again shortly.')).toHaveCount(0);
+    // The same pair of numbers must also work when both parties are still waiting.
+    sql(`UPDATE queue_entries SET status='WAITING',called_at=NULL,called_by=NULL WHERE id='${first.id}';`);
+    await expect(page.getByTestId('waiting-code')).toHaveText([first.ticketCode, first.ticketCode], AUTO);
+    await expect(page.getByText('Service date:', { exact: false })).toHaveCount(0);
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
   });
 });

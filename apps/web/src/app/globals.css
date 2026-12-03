@@ -7,3 +7,111 @@
 }
 
 body { background: var(--color-paper); color: var(--color-ink); font-family: Arial, Helvetica, sans-serif; }
+
+/* Shared button appearance for navigation links and secondary actions.
+   Links remain anchors so keyboard navigation and open-in-new-tab still work. */
+@layer components {
+  .action-button, .action-button-secondary {
+    display: inline-flex;
+    min-height: 44px;
+    max-width: 100%;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid var(--color-wine);
+    border-radius: 0.5rem;
+    padding: 0.625rem 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .action-button { background: var(--color-wine); color: white; }
+  .action-button:hover { background: #50101d; }
+  .action-button[aria-current="page"] { outline: 2px solid var(--color-wine); outline-offset: 3px; }
+  .action-button-secondary { background: transparent; color: var(--color-wine); }
+  .action-button-secondary:hover { background: #f3e6e7; }
+  .action-button:focus-visible, .action-button-secondary:focus-visible {
+    outline: 2px solid var(--color-wine);
+    outline-offset: 3px;
+  }
+  .action-button:disabled, .action-button-secondary:disabled { opacity: 0.6; cursor: not-allowed; }
+}
+
+/* Customer-only illustration. All motion is decorative and can be disabled. */
+.customer-scene {
+  position: sticky;
+  top: 2rem;
+  overflow: hidden;
+  border: 1px solid #e7d5c9;
+  border-radius: 10rem 10rem 1.5rem 1.5rem;
+  padding: 2.5rem 1.5rem 1.25rem;
+  background: linear-gradient(165deg, #f8efe5, #f5e9e2 65%, #efdfd4);
+  color: var(--color-wine);
+  text-align: center;
+}
+.customer-scene-heading { display: flex; align-items: center; justify-content: center; gap: .5rem; font-size: .55rem; font-weight: 700; letter-spacing: .18em; }
+.customer-scene-dot { width: .375rem; height: .375rem; border-radius: 50%; background: #6d8263; }
+.customer-scene-kicker { font-size: .6rem; font-weight: 700; letter-spacing: .2em; }
+.customer-scene-title { margin-top: .75rem; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(2rem, 3vw, 2.75rem); line-height: 1.08; letter-spacing: -.035em; }
+.customer-scene-caption { margin-top: 1rem; font-size: .8rem; line-height: 1.7; color: #795e53; }
+.customer-scene-footer { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #dbc5b8; font-size: .55rem; letter-spacing: .12em; }
+.customer-scene-footer span:first-child { font-size: .85rem; font-weight: 700; letter-spacing: -.03em; }
+.customer-scene-ticket { animation: dining-ticket-drift 6s ease-in-out infinite; }
+.customer-scene-steam { animation: dining-steam 4s ease-in-out infinite; }
+@keyframes dining-ticket-drift { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-7px) rotate(1deg); } }
+@keyframes dining-steam { 0%, 100% { opacity: .3; transform: translateY(2px); } 50% { opacity: .85; transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .customer-scene-ticket, .customer-scene-steam { animation: none; }
+}
+
+/* Host navigation is intentionally quieter than the primary queue action. */
+.host-nav-group { padding-bottom: 1.25rem; border-bottom: 1px solid #e6ddd8; }
+.host-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .625rem;
+  min-height: 46px;
+  max-width: 100%;
+  padding: .5rem .875rem .5rem .625rem;
+  border: 1px solid #dcd4ce;
+  border-radius: .65rem;
+  background: #fffdfa;
+  color: #393332;
+  font-weight: 500;
+  font-size: .875rem;
+  line-height: 1.5;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.host-nav-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 1.75rem; height: 1.75rem; border-radius: .4rem; background: #f2e9e3; color: #6c1728; }
+.host-nav-icon svg { width: 1rem; height: 1rem; }
+.host-nav-link:hover { background: #f3eee8; border-color: #b5a69b; }
+.host-nav-link[aria-current="page"] { background: #f1e3df; border-color: #b48188; color: #6c1728; font-weight: 600; }
+.host-nav-link:focus-visible { outline: 2px solid #6c1728; outline-offset: 3px; }
+.host-nav-link--home, .host-nav-link--home[aria-current="page"] {
+  background: #6c1728;
+  border-color: #6c1728;
+  color: white;
+  font-weight: 600;
+}
+.host-nav-link--home .host-nav-icon { background: #ffffff20; color: white; }
+.host-nav-link--home:hover { background: #50101d; border-color: #50101d; }
+
+/* Reserve a consistent arrow gutter for all single-choice dropdowns. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 3rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236c1728' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  background-size: 1rem;
+}
+select:not([multiple]):not([size]):dir(rtl) { background-position: left 1rem center; }
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) { appearance: auto; background-image: none; }
+}

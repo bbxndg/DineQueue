@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { HostNavigationLink as Link } from '@/components/host-navigation-link';
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/auth';
 import { assignedQueues, queueBoard } from '@/lib/host';
@@ -25,12 +25,14 @@ export default async function HostPage({ searchParams }: { searchParams: Promise
         {queues.length > 1 && <nav aria-label="Assigned queues" className="mt-6 flex flex-wrap gap-4">
           {queues.map(value => <Link key={value.id} href={`/host/queue?queue=${encodeURIComponent(value.id)}`} prefetch={false}
             aria-current={value.id === queue.id ? 'page' : undefined}
-            className={value.id === queue.id ? 'font-semibold text-wine underline' : 'text-wine'}>{value.name}</Link>)}
+            className="action-button">{value.name}</Link>)}
         </nav>}
         <h2 className="mt-6 text-2xl font-semibold">{queue.name} · {queue.restaurantName}</h2>
-        <Link href={`/host/history?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="mr-4 inline-block min-h-11 py-2 text-wine underline">Operations history</Link>
-        <Link href={`/host/analytics?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="mr-4 inline-block min-h-11 py-2 text-wine underline">Operations analytics</Link>
-        <Link href={`/host/floor?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="mt-3 inline-block min-h-11 py-2 font-semibold text-wine underline">View restaurant floor</Link>
+        <nav aria-label="Host navigation" className="host-nav-group mt-5 flex flex-wrap items-center gap-3">
+          <Link href={`/host/history?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="action-button">Operations history</Link>
+          <Link href={`/host/analytics?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="action-button">Operations analytics</Link>
+          <Link href={`/host/floor?queueId=${encodeURIComponent(queue.id)}`} prefetch={false} className="action-button">View restaurant floor</Link>
+        </nav>
         {!queue.isActive && <p className="mt-2 text-sm">This queue is closed to new joins. Existing tickets can still be handled.</p>}
         <HostBoard operationsMode={queue.operationsMode} key={queue.id} queueId={queue.id} timezone={queue.timezone} csrfToken={session.csrfToken}
           current={board.current} waiting={board.waiting} renderedAt={new Date().toISOString()} />

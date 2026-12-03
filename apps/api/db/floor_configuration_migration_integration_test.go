@@ -97,14 +97,14 @@ func TestFloorConfigurationMigrationPreservesSeatingHistory(t *testing.T) {
 		out := map[string]string{}
 		for _, table := range []string{"users", "queue_entries", "seating_assignments", "operation_events", "table_connections", "operator_queue_permissions", "restaurant_floor_state", "service_queues", "floor_zones"} {
 			var data string
-			if err := db.Raw("SELECT COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]')::text FROM " + table + " t").Scan(&data).Error; err != nil {
+			if err := db.Raw("SELECT COALESCE(jsonb_agg(to_jsonb(t) - 'archived' - 'cancel_reason' ORDER BY (to_jsonb(t) - 'archived' - 'cancel_reason')::text),'[]')::text FROM " + table + " t").Scan(&data).Error; err != nil {
 				t.Fatal(err)
 			}
 			out[table] = data
 		}
 		var members, tables string
 		db.Raw("SELECT jsonb_agg(to_jsonb(t) - 'table_code_snapshot' ORDER BY t.table_id)::text FROM seating_assignment_tables t").Scan(&members)
-		db.Raw("SELECT jsonb_agg(to_jsonb(t) ORDER BY t.id)::text FROM dining_tables t").Scan(&tables)
+		db.Raw("SELECT jsonb_agg(to_jsonb(t) - 'archived' - 'cancel_reason' - 'configured_in_service' ORDER BY t.id)::text FROM dining_tables t").Scan(&tables)
 		out["members"], out["tables"] = members, tables
 		return out
 	}
@@ -116,6 +116,16 @@ func TestFloorConfigurationMigrationPreservesSeatingHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := snapshot(database)
+	var invalidCancelReason int64
+	if err := database.Raw("SELECT count(*) FROM queue_entries WHERE cancel_reason IS NOT NULL").Scan(&invalidCancelReason).Error; err != nil || invalidCancelReason != 0 {
+		t.Fatalf("migration changed legacy cancellation reason %d %v", invalidCancelReason, err)
+	}
+
+	var badArchive int64
+	if err := database.Raw("SELECT count(*) FROM dining_tables WHERE archived OR configured_in_service IS NOT NULL").Scan(&badArchive).Error; err != nil || badArchive != 0 {
+		t.Fatalf("migration changed initial preferences %d %v", badArchive, err)
+	}
+
 	for table, want := range before {
 		if after[table] != want {
 			t.Fatalf("0009 changed %s:\n%s\n%s", table, want, after[table])
